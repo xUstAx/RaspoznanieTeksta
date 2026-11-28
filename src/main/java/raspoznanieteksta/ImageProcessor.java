@@ -30,10 +30,18 @@ public class ImageProcessor {
      * Это решает главную проблему касаний: «1», черта дроби и «x»,
      * нарисованные вплотную, остаются раздельными боксами.
      * Склейка многоштриховых «=»/«+» и диакритика применяются на штрихах.
+     *
+     * Штрихи одной буквы (например «П» или «π»), нарисованные с отрывом пера,
+     * здесь НЕ склеиваются: это делает FormulaLayout, потому что сначала
+     * нужно найти черты дробей и радикалов, а мелкие штрихи над буквой —
+     * степени, а не части глифа.
      */
     public static List<Box> segmentStrokeInk(List<Polyline> strokes, int w, int h) {
         List<int[]> boxes = new ArrayList<>();
+        // рамка каждого штриха в том же порядке, что и сам штрих
+        List<int[]> own = new ArrayList<>();
         for (Polyline pl : strokes) {
+            if (pl.points.isEmpty()) continue;
             int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
             int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
             for (Point p : pl.points) {
@@ -42,9 +50,14 @@ public class ImageProcessor {
                 if (p.y < minY) minY = p.y;
                 if (p.y > maxY) maxY = p.y;
             }
-            boxes.add(new int[]{minX, maxX, minY, maxY, 0});
+            // рамка — по чернилам, а не по точкам пера: прямой штрих имеет
+            // ширину толщины пера, а не 1 px (иначе правила «+»/«=» его пропускают).
+            // Точка-клик (рамка 1×1) — тоже символ (точка над i, «.»)
+            int hw = Math.max(1, (int) Math.round(pl.width / 2.0));
+            int[] r = {minX - hw, maxX + hw, minY - hw, maxY + hw, 0};
+            boxes.add(r);
+            own.add(r);
         }
-        boxes.removeIf(b -> b[1] - b[0] + 1 < 2 && b[3] - b[2] + 1 < 2);
         boxes.sort(Comparator.comparingInt(b -> b[0]));
         mergeMultiStroke(boxes);
         mergeDiacritics(boxes);
@@ -53,25 +66,22 @@ public class ImageProcessor {
         for (int[] b : boxes) {
             int px = Math.max(0, b[0] - 2), py = Math.max(0, b[2] - 2);
             int qx = Math.min(w - 1, b[1] + 2), qy = Math.min(h - 1, b[3] + 2);
-            // рендерим штрихи этого бокса в отдельный прозрачный растр;
-            // штрих принадлежит НАИМЕНЬШЕМУ боксу, содержащему его центр
-            // (иначе вложенные боксы дублируют чернила друг друга)
             BufferedImage crop = new BufferedImage(qx - px + 1, qy - py + 1,
                     BufferedImage.TYPE_INT_ARGB);
             Graphics2D g = crop.createGraphics();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(Color.BLACK);
-            for (Polyline pl : strokes) {
-                Point c = pl.points.get(pl.points.size() / 2);
-                if (c.x < b[0] || c.x > b[1] || c.y < b[2] || c.y > b[3]) continue;
-                // есть ли меньший бокс, тоже содержащий центр? тогда пропускаем
+            for (int s = 0; s < strokes.size(); s++) {
+                Polyline pl = strokes.get(s);
+                if (pl.points.isEmpty()) continue;
+                // штрих принадлежит НАИМЕНЬШЕМУ боксу, содержащему его целиком:
+                // так каждый штрих попадает ровно в один бокс
+                if (!contains(b, own.get(s))) continue;
                 boolean smaller = false;
                 for (int[] o : boxes) {
-                    if (o == b) continue;
-                    if (c.x >= o[0] && c.x <= o[1] && c.y >= o[2] && c.y <= o[3]) {
-                        int oa = (o[1] - o[0]) * (o[3] - o[2]);
-                        int ba = (b[1] - b[0]) * (b[3] - b[2]);
-                        if (oa < ba) { smaller = true; break; }
+                    if (o != b && contains(o, own.get(s)) && area(o) < area(b)) {
+                        smaller = true;
+                        break;
                     }
                 }
                 if (smaller) continue;
@@ -89,9 +99,19 @@ public class ImageProcessor {
                 }
             }
             g.dispose();
-            result.add(new Box(b[0], b[2], b[1], b[3], crop));
+            result.add(new Box(b[0], b[2], b[1], b[3], crop, px, py));
         }
         return result;
+    }
+
+    /** Целиком ли бокс outer содержит рамку inner. */
+    private static boolean contains(int[] outer, int[] inner) {
+        return inner[0] >= outer[0] && inner[1] <= outer[1]
+                && inner[2] >= outer[2] && inner[3] <= outer[3];
+    }
+
+    private static long area(int[] b) {
+        return (long) (b[1] - b[0] + 1) * (b[3] - b[2] + 1);
     }
 
     public static final int FEATURE_SIZE = 20;
@@ -243,11 +263,19 @@ public class ImageProcessor {
     public static final class Box {
         public final int x1, y1, x2, y2;
         public final BufferedImage image;
+        /** Положение левого верхнего угла картинки на холсте. */
+        public final int imgX, imgY;
         public boolean used;
 
         Box(int x1, int y1, int x2, int y2, BufferedImage image) {
+            this(x1, y1, x2, y2, image, x1 - 2, y1 - 2);
+        }
+
+        Box(int x1, int y1, int x2, int y2, BufferedImage image, int imgX, int imgY) {
             this.x1 = x1; this.y1 = y1; this.x2 = x2; this.y2 = y2;
             this.image = image;
+            this.imgX = imgX;
+            this.imgY = imgY;
         }
 
         public int width() { return x2 - x1 + 1; }
@@ -257,74 +285,28 @@ public class ImageProcessor {
         public int overlapX(Box o) {
             return Math.min(x2, o.x2) - Math.max(x1, o.x1) + 1;
         }
+
+        /**
+         * Склейка двух боксов в один глиф (штрихи одной буквы, нарисованные
+         * с отрывом пера): общая рамка и составная картинка в координатах холста.
+         */
+        public Box union(Box o) {
+            int nx1 = Math.min(x1, o.x1), ny1 = Math.min(y1, o.y1);
+            int nx2 = Math.max(x2, o.x2), ny2 = Math.max(y2, o.y2);
+            BufferedImage img = new BufferedImage(nx2 - nx1 + 5, ny2 - ny1 + 5,
+                    BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = img.createGraphics();
+            g.drawImage(image, imgX - (nx1 - 2), imgY - (ny1 - 2), null);
+            g.drawImage(o.image, o.imgX - (nx1 - 2), o.imgY - (ny1 - 2), null);
+            g.dispose();
+            return new Box(nx1, ny1, nx2, ny2, img, nx1 - 2, ny1 - 2);
+        }
     }
 
     /**
-     * Сегментация по связным компонентам чернил — основа 2D-разбора формул:
-     * символы, стоящие друг над другом (дробь), остаются РАЗДЕЛЬНЫМИ боксами.
-     * Многоштриховые знаки (=, +), нарисованные с отрывом пера, склеиваются,
-     * точка над «i» приклеивается к основному штриху.
-     */
-    public static List<Box> segmentComponents(BufferedImage src) {
-        int w = src.getWidth(), h = src.getHeight();
-        byte[] ink = new byte[w * h];
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                if (((src.getRGB(x, y) >>> 24) & 0xff) > 10) ink[y * w + x] = 1;
-            }
-        }
-
-        int[] label = new int[w * h];
-        java.util.ArrayDeque<int[]> stack = new java.util.ArrayDeque<>();
-        List<int[]> bboxes = new ArrayList<>();
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int idx = y * w + x;
-                if (ink[idx] == 0 || label[idx] != 0) continue;
-                label[idx] = bboxes.size() + 1;
-                stack.clear();
-                stack.push(new int[]{x, y});
-                int minX = x, maxX = x, minY = y, maxY = y;
-                while (!stack.isEmpty()) {
-                    int[] p = stack.pop();
-                    int px = p[0], py = p[1];
-                    if (px < minX) minX = px;
-                    if (px > maxX) maxX = px;
-                    if (py < minY) minY = py;
-                    if (py > maxY) maxY = py;
-                    for (int dy = -1; dy <= 1; dy++) {
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = px + dx, ny = py + dy;
-                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-                            int nidx = ny * w + nx;
-                            if (ink[nidx] == 1 && label[nidx] == 0) {
-                                label[nidx] = bboxes.size() + 1;
-                                stack.push(new int[]{nx, ny});
-                            }
-                        }
-                    }
-                }
-                bboxes.add(new int[]{minX, maxX, minY, maxY, 0});
-            }
-        }
-
-        bboxes.sort(Comparator.comparingInt(b -> b[0]));
-        mergeMultiStroke(bboxes);
-        mergeDiacritics(bboxes);
-
-        List<Box> result = new ArrayList<>();
-        for (int[] b : bboxes) {
-            int px = Math.max(0, b[0] - 2), py = Math.max(0, b[2] - 2);
-            int qx = Math.min(w - 1, b[1] + 2), qy = Math.min(h - 1, b[3] + 2);
-            result.add(new Box(b[0], b[2], b[1], b[3],
-                    src.getSubimage(px, py, qx - px + 1, qy - py + 1)));
-        }
-        return result;
-    }
-
-    /**
-     * Приклейка диакритики: маленький бокс (точка над «i») прямо над
-     * более крупным, по центру — часть того же символа.
+     * Приклейка диакритики: крошечный бокс размером с толщину пера (точка над
+     * «i», точка под «j») вплотную над крупным боксом по центру либо под узкой
+     * стойкой — часть того же символа.
      */
     private static void mergeDiacritics(List<int[]> boxes) {
         boolean changed = true;
@@ -336,15 +318,17 @@ public class ImageProcessor {
                 for (int j = 0; j < boxes.size(); j++) {
                     if (i == j) continue;
                     int[] tall = boxes.get(j);
-                    int ht = tall[3] - tall[2] + 1;
+                    int wt = tall[1] - tall[0] + 1, ht = tall[3] - tall[2] + 1;
                     if (ht <= 0) continue;
-                    // диакритика — крошечный бокс размером с толщину пера
-                    // (точка над «i»): абсолютный + относительный лимит размера
+                    // диакритика — крошечный бокс: абсолютный + относительный лимит
                     if (ws > 16 || hs > 16 || hs > 0.4 * ht) continue;
-                    // мелкий целиком НАД крупным, вплотную (зазор до 25% высоты)
-                    if (small[3] > tall[2]) continue;
-                    int vGap = tall[2] - small[3];
-                    if (vGap > 0.35 * ht) continue;
+                    // мелкий целиком НАД крупным, вплотную (зазор до 35% высоты)
+                    boolean above = small[3] <= tall[2] && (tall[2] - small[3]) <= 0.35 * ht;
+                    // мелкий целиком ПОД крупным — только если крупный это узкая стойка
+                    // ( иначе точка в конце строки приклеится к соседней букве)
+                    boolean below = small[2] >= tall[3] && (small[2] - tall[3]) <= 0.35 * ht
+                            && wt <= 0.35 * ht;
+                    if (!above && !below) continue;
                     // центр мелкого — рядом с крупным (штрих «i» узкий и наклонный)
                     int center = (small[0] + small[1]) / 2;
                     if (center < tall[0] - 0.5 * ht || center > tall[1] + 0.5 * ht) continue;
@@ -362,6 +346,8 @@ public class ImageProcessor {
      * 1) «=»: две плоские полосы друг над другом;
      * 2) «+»: вертикальный штрих, пронизывающий горизонтальную полосу.
      */
+    public static boolean DEBUG_MERGE = false;
+
     private static void mergeMultiStroke(List<int[]> boxes) {
         boolean changed = true;
         while (changed) {
@@ -374,8 +360,11 @@ public class ImageProcessor {
                 int ovY = Math.min(a[3], b[3]) - Math.max(a[2], b[2]) + 1;
                 if (wa < 3 || wb < 3 || ovX <= 0) continue;
 
-                // 1) «=»: обе полосы плоские, одна над другой (нахлёст до 35% допустим)
-                if ((double) wa / ha >= 1.3 && (double) wb / hb >= 1.3
+                // 1) «=»: обе полосы плоские И ТОНКИЕ, одна над другой.
+                // Высокая компонента с широкой чертой сверху — соединённый
+                // радикал: его черту с дробной склеивать нельзя.
+                if (ha <= 14 && hb <= 14
+                        && (double) wa / ha >= 1.3 && (double) wb / hb >= 1.3
                         && ovY <= 0.35 * Math.min(ha, hb)) {
                     int vGap = Math.max(a[2], b[2]) - Math.min(a[3], b[3]);
                     int nw = Math.max(a[1], b[1]) - Math.min(a[0], b[0]) + 1;
@@ -383,6 +372,9 @@ public class ImageProcessor {
                     // зазор считаем от МЕНЬШЕЙ полосы: иначе высокое «нечто»
                     // (радикал) склеивается с дробной чертой под ним
                     if (vGap <= 2.5 * Math.min(ha, hb) && (double) nw / nh <= 3.0) {
+                        if (DEBUG_MERGE) System.err.println("rule1= merge " + a[0] + ".." + a[1]
+                                + "/" + a[2] + ".." + a[3] + " + " + b[0] + ".." + b[1]
+                                + "/" + b[2] + ".." + b[3]);
                         mergeAt(boxes, i);
                         changed = true;
                         break;
@@ -406,10 +398,14 @@ public class ImageProcessor {
                     boolean aligned = ovX >= 0.6 * Math.min(wa, wb);
                     boolean narrow = wv <= 0.3 * (flat[1] - flat[0] + 1);
                     // сквозное пересечение: вертикальный штрих торчит С ОБЕИХ
-                    // сторон полосы (иначе это числитель, стоящий на черте)
+                    // сторон полосы заметно (иначе это числитель, стоящий на черте,
+                    // или стойка, примыкающая к перекладине)
                     boolean crossing = ovY > 0 && hv >= 1.2 * hf
-                            && vert[2] < flat[2] && vert[3] > flat[3];
+                            && vert[2] < flat[2] - 0.5 * hf && vert[3] > flat[3] + 0.5 * hf;
                     if (aligned && narrow && crossing) {
+                        if (DEBUG_MERGE) System.err.println("rule2+ merge " + a[0] + ".." + a[1]
+                                + "/" + a[2] + ".." + a[3] + " + " + b[0] + ".." + b[1]
+                                + "/" + b[2] + ".." + b[3]);
                         mergeAt(boxes, i);
                         changed = true;
                         break;
@@ -424,6 +420,9 @@ public class ImageProcessor {
                 if (aDiag && bDiag
                         && ovX >= 0.4 * Math.min(wa, wb)
                         && ovY >= 0.4 * Math.min(ha, hb)) {
+                    if (DEBUG_MERGE) System.err.println("rule3x merge " + a[0] + ".." + a[1]
+                            + "/" + a[2] + ".." + a[3] + " + " + b[0] + ".." + b[1]
+                            + "/" + b[2] + ".." + b[3]);
                     mergeAt(boxes, i);
                     changed = true;
                     break;
@@ -458,6 +457,13 @@ public class ImageProcessor {
         BufferedImage frag = src.getSubimage(x1, 0, x2 - x1 + 1, canvasH);
         BufferedImage cropped = cropToContent(frag);
         if (cropped == null) return;
+
+        // тонкая широкая полоса — это тире/минус, резать нельзя
+        // (18 = толщина пера с антиалиасинговой каймой)
+        if (cropped.getHeight() <= 18) {
+            out.add(cropped);
+            return;
+        }
 
         double aspect = cropped.getWidth() / (double) cropped.getHeight();
         if (aspect <= 1.7 || (x2 - x1) < 10) {

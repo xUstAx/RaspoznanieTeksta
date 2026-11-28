@@ -3,13 +3,20 @@ package raspoznanieteksta;
 import java.awt.image.BufferedImage;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Двумерный разбор формулы «как в Word»:
  * - дробная черта (широкая плоская полоса) + содержимое над и под ней → «(числ)/(знам)»;
+ * - радикал: галочка + черта, под которой стоит подкоренное выражение → «√(…)»;
  * - маленький бокс над базой → степень «base^(exp)»;
  * - маленький бокс под базой → индекс «base_(sub)»;
  * - остальное — линейная последовательность символов.
+ *
+ * Вход — боксы ШТРИХОВ холста (ImageProcessor.segmentStrokeInk): касание штрихов
+ * не сливает символы. Штрихи одной буквы («π», «t»), нарисованные с отрывом пера,
+ * группируются в один глиф — но только после того, как найдены черты дробей
+ * и радикалов и отцеплены степени/индексы.
  *
  * Результат — линейная строка, которую MathMlBuilder превращает в MathML
  * для редактора уравнений Word.
@@ -35,36 +42,67 @@ public final class FormulaLayout {
         public final String linear;   // линейная строка со скобками-структурой
         public final String nnLine;   // ответы нейросети в порядке чтения
         public final String knnLine;  // ответы kNN в порядке чтения
-        public final boolean structured; // была ли 2D-структура (дроби/степени/индексы)
+        public final boolean structured; // была ли 2D-структура (дроби/степени/индексы/радикалы)
+        /** Картинки глифов в порядке чтения — заполнено для линейной строки (structured == false). */
+        public final List<BufferedImage> glyphs;
 
-        ParseResult(String linear, String nnLine, String knnLine, boolean structured) {
+        ParseResult(String linear, String nnLine, String knnLine, boolean structured,
+                    List<BufferedImage> glyphs) {
             this.linear = linear;
             this.nnLine = nnLine;
             this.knnLine = knnLine;
             this.structured = structured;
+            this.glyphs = glyphs;
         }
     }
 
     /** Порог «дробной черты»: отношение ширины к высоте. */
     private static final double BAR_ASPECT = 2.2;
-    /** Временный отладочный вывод дерева разбора (stderr). */
-    public static boolean DEBUG = false;
     /** Порог «маленького» бокса (степень/индекс) относительно базы. */
     private static final double SMALL_RATIO = 0.7;
+    /** Минимальное перекрытие штрихов по горизонтали, чтобы считать их одним глифом. */
+    private static final double GLYPH_OVERLAP = 0.25;
+    /** Метки, которыми классификатор называет голую галочку радикала. */
+    private static final Set<String> CHECK_LIKE = Set.of("√", "v", "u", "y");
 
-    public static ParseResult parse(BufferedImage canvas,
-                                    Function<BufferedImage, FragmentResult> rec) {
-        List<ImageProcessor.Box> boxes = ImageProcessor.segmentComponents(canvas);
-        return parseBoxes(boxes, rec);
+    /**
+     * Единая точка разбора содержимого холста.
+     *
+     * Формульный режим — по штрихам с 2D-структурой. Текстовые режимы (цифры,
+     * буквы) — колонковая сегментация растра: там структуры нет, зато буквы
+     * часто рисуются несколькими штрихами, и колонковая проекция собирает их
+     * в один символ.
+     */
+    public static ParseResult parseLine(BufferedImage raster,
+                                        List<ImageProcessor.Polyline> strokes,
+                                        int width, int height,
+                                        boolean formulaMode,
+                                        Function<BufferedImage, FragmentResult> rec) {
+        if (formulaMode) {
+            return parseBoxes(ImageProcessor.segmentStrokeInk(strokes, width, height), rec);
+        }
+        Region r = new Region();
+        List<BufferedImage> glyphs = new ArrayList<>();
+        for (BufferedImage g : ImageProcessor.segmentSymbols(raster, 3)) {
+            FragmentResult fr = rec.apply(g);
+            r.append(fr.label, fr.nn, fr.knn);
+            glyphs.add(g);
+        }
+        return new ParseResult(r.linear, r.nn, r.knn, false, glyphs);
     }
 
-    /** Разбор готовых боксов (например, сегментация по ШТРИХАМ холста). */
+    /** Разбор готовых боксов (сегментация по ШТРИХАМ холста). */
     public static ParseResult parseBoxes(List<ImageProcessor.Box> boxes,
                                          Function<BufferedImage, FragmentResult> rec) {
         boxes.sort(Comparator.comparingInt(b -> b.x1));
         Map<ImageProcessor.Box, FragmentResult> cache = new HashMap<>();
-        Region r = parseRegion(boxes, cache, rec);
-        return new ParseResult(r.linear, r.nn, r.knn, r.structured);
+        List<ImageProcessor.Box> leaves = new ArrayList<>();
+        Region r = parseRegion(boxes, cache, leaves, rec);
+        List<BufferedImage> glyphs = new ArrayList<>();
+        if (!r.structured) {
+            for (ImageProcessor.Box b : leaves) glyphs.add(b.image);
+        }
+        return new ParseResult(r.linear, r.nn, r.knn, r.structured, glyphs);
     }
 
     // ============ разбор области ============
@@ -82,11 +120,7 @@ public final class FormulaLayout {
         }
     }
 
-    private static Region empty() {
-        return new Region();
-    }
-
-    /** Элемент области: распознанный символ или готовая 2D-конструкция. */
+    /** Элемент области: глиф (один или несколько штрихов) либо готовая 2D-конструкция. */
     private static final class Item {
         final int x;
         final String linear;
@@ -108,6 +142,7 @@ public final class FormulaLayout {
 
     private static Region parseRegion(List<ImageProcessor.Box> boxes,
                                       Map<ImageProcessor.Box, FragmentResult> cache,
+                                      List<ImageProcessor.Box> leaves,
                                       Function<BufferedImage, FragmentResult> rec) {
         Region out = new Region();
         if (boxes.isEmpty()) return out;
@@ -125,23 +160,24 @@ public final class FormulaLayout {
 
             // Черта бывает двух видов:
             // 1) ТОНКАЯ (высота ≤ 14) — отдельная черта дроби/радикала,
-            //    её y-диапазон — вся высота бокса;
+            //    линия черты — середина бокса;
             // 2) «ПРИКЛЕЕННАЯ К ВЕРХУ» высокого бокса — соединённый радикал:
-            //    галочка+черта нарисованы одним штрихом, черта — в верхних
-            //    строках бокса. Метка бокса не важна (√ и «5» совпадают по форме).
+            //    галочка+черта нарисованы одним штрихом, черта — верхние строки
+            //    бокса. Метка бокса не важна (√ и «5» совпадают по форме).
             boolean thin = bar.height() <= 14;
-            int barTop, barBottom;
+            int lineY;
             if (thin) {
-                barTop = bar.y1;
-                barBottom = bar.y2;
+                lineY = (bar.y1 + bar.y2) / 2;
             } else {
-                // признак верхней черты: в верхних 25% строк бокса широкая
-                // горизонтальная полоса чернил
-                if (!hasTopBarRun(bar.image, 0.55)) continue;
-                barTop = bar.y1;
-                barBottom = bar.y1 + (int) (0.25 * bar.height());
+                int barBottom = singleTopBarBottom(bar.image, 0.55);
+                if (barBottom < 0) continue;
+                lineY = bar.imgY + barBottom / 2;
             }
 
+            // Клетки дроби: глиф относится к числителю или знаменателю по
+            // положению своего ЦЕНТРА относительно линии черты. Строгого
+            // «целиком выше/ниже» недостаточно: числитель часто стоит прямо
+            // на черте, а рамки соседних штрихов соприкасаются.
             List<ImageProcessor.Box> num = new ArrayList<>();
             List<ImageProcessor.Box> den = new ArrayList<>();
             // в клетки попадают и вложенные дробные черты — рекурсивный разбор
@@ -150,17 +186,15 @@ public final class FormulaLayout {
                 if (b == bar || b.used) continue;
                 int ov = bar.overlapX(b);
                 if (ov < 0.3 * b.width()) continue;
-                if (b.y2 <= barTop + 0.1 * (barBottom - barTop + 1)) num.add(b);
-                else if (b.y1 >= barBottom - 0.1 * (barBottom - barTop + 1)) den.add(b);
+                int cy = (b.y1 + b.y2) / 2;
+                if (cy < lineY) num.add(b);
+                else if (cy > lineY) den.add(b);
             }
 
             if (!num.isEmpty() && !den.isEmpty()) {
                 // дробь (черта посередине между содержимым)
-                if (DEBUG) System.err.println("FRACTION bar=" + bar.x1 + ".." + bar.x2
-                        + " num=" + num.size() + " den=" + den.size());
-                Region n = parseRegion(num, cache, rec);
-                Region d = parseRegion(den, cache, rec);
-                if (DEBUG) System.err.println("  frac -> (" + n.linear + ")/(" + d.linear + ")");
+                Region n = parseRegion(num, cache, leaves, rec);
+                Region d = parseRegion(den, cache, leaves, rec);
                 bar.used = true;
                 for (ImageProcessor.Box b : num) b.used = true;
                 for (ImageProcessor.Box b : den) b.used = true;
@@ -168,13 +202,17 @@ public final class FormulaLayout {
                         n.nn + d.nn, n.knn + d.knn, null, true));
             } else if (num.isEmpty() && !den.isEmpty()) {
                 // только содержимое снизу — радикал:
-                // а) тонкая черта: слева вплотную высокая «галочка» (метка не важна);
+                // а) тонкая черта: слева вплотную высокая «галочка» корня;
                 // б) приклеенная к верху высокого бокса — сам бокс и есть радикал
                 if (thin) {
-                    ImageProcessor.Box rootBox = nearestLeft(
-                            b -> b.height() >= 2.0 * bar.height(), bar, boxes);
+                    // галочку проверяем и по форме (высокая), и по метке: буква,
+                    // стоящая слева от черты π или z, радикалом не является
+                    ImageProcessor.Box rootBox = nearestLeft(b -> {
+                        if (b.height() < 2.0 * bar.height()) return false;
+                        return CHECK_LIKE.contains(rec.apply(b.image).label);
+                    }, bar, boxes);
                     if (rootBox != null) {
-                        Region d = parseRegion(den, cache, rec);
+                        Region d = parseRegion(den, cache, leaves, rec);
                         bar.used = true;
                         rootBox.used = true;
                         for (ImageProcessor.Box b : den) b.used = true;
@@ -185,10 +223,7 @@ public final class FormulaLayout {
                 } else {
                     // соединённый радикал: сам бокс — «галочка + черта»,
                     // содержимое под чертой — подкоренное выражение
-                    if (DEBUG) System.err.println("CONNECTED-RADICAL tall bar=" + bar.x1 + ".." + bar.x2
-                            + " den=" + den.size());
-                    Region d = parseRegion(den, cache, rec);
-                    if (DEBUG) System.err.println("  conn-rad -> √(" + d.linear + ")");
+                    Region d = parseRegion(den, cache, leaves, rec);
                     bar.used = true;
                     for (ImageProcessor.Box b : den) b.used = true;
                     items.add(new Item(bar.x1, "√(" + d.linear + ")",
@@ -197,13 +232,17 @@ public final class FormulaLayout {
             }
         }
 
-        // --- 2) оставшиеся боксы — линейные символы ---
+        // --- 2) оставшиеся штрихи группируются в глифы ---
+        List<ImageProcessor.Box> rest = new ArrayList<>();
         for (ImageProcessor.Box b : boxes) {
-            if (!b.used) items.add(new Item(b.x1, null, null, null, b, false));
+            if (!b.used) rest.add(b);
+        }
+        for (ImageProcessor.Box g : groupGlyphParts(rest)) {
+            items.add(new Item(g.x1, null, null, null, g, false));
         }
         items.sort(Comparator.comparingInt(it -> it.x));
 
-        // --- 3) степени/индексы: цепочки мелких боксов справа от базы ---
+        // --- 3) степени/индексы: цепочки мелких глифов справа от базы ---
         boolean[] emitted = new boolean[items.size()];
         int i = 0;
         while (i < items.size()) {
@@ -241,7 +280,7 @@ public final class FormulaLayout {
                 j++;
             }
 
-            Region baseR = recognizeBox(it.box, cache, rec);
+            Region baseR = recognizeBox(it.box, cache, leaves, rec);
             out.append(baseR.linear, baseR.nn, baseR.knn);
             emitted[i] = true;
 
@@ -257,7 +296,7 @@ public final class FormulaLayout {
             }
 
             if (!sup.isEmpty()) {
-                Region e = parseRegion(sup, cache, rec);
+                Region e = parseRegion(sup, cache, leaves, rec);
                 // степень/индекс — буквы или цифры; одиночный знак (точка,
                 // запятая, оператор) это самостоятельный символ, не показатель
                 if (isNotExponent(e.linear)) {
@@ -268,7 +307,7 @@ public final class FormulaLayout {
                 }
             }
             if (!sub.isEmpty()) {
-                Region s = parseRegion(sub, cache, rec);
+                Region s = parseRegion(sub, cache, leaves, rec);
                 if (isNotExponent(s.linear)) {
                     out.append(s.linear, s.nn, s.knn);
                 } else {
@@ -283,27 +322,80 @@ public final class FormulaLayout {
         return out;
     }
 
-    /** В верхних 25% строк картинки есть горизонтальная полоса чернил шириной ≥ ratio. */
-    public static boolean debugHasTopBarRun(BufferedImage img) {
-        return hasTopBarRun(img, 0.55);
-    }
-
-    private static boolean hasTopBarRun(BufferedImage img, double ratio) {
-        int w = img.getWidth(), h = img.getHeight();
-        int rows = Math.max(1, h / 4);
-        for (int y = 0; y < rows; y++) {
-            int run = 0, best = 0;
-            for (int x = 0; x < w; x++) {
-                if (((img.getRGB(x, y) >>> 24) & 0xff) > 10) {
-                    run++;
-                    if (run > best) best = run;
-                } else {
-                    run = 0;
+    /**
+     * Группировка штрихов одного глифа: рамки заметно перекрываются по
+     * горизонтали (перекладина «П» или «π» накрывает обе стойки), и при этом
+     * пара не похожа на «база + степень/индекс».
+     */
+    private static List<ImageProcessor.Box> groupGlyphParts(List<ImageProcessor.Box> rest) {
+        List<ImageProcessor.Box> groups = new ArrayList<>(rest);
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            outer:
+            for (int a = 0; a < groups.size(); a++) {
+                for (int b = a + 1; b < groups.size(); b++) {
+                    ImageProcessor.Box p = groups.get(a), q = groups.get(b);
+                    int ovX = p.overlapX(q);
+                    boolean sameGlyph = ovX >= GLYPH_OVERLAP * Math.min(p.width(), q.width())
+                            && !scriptPair(p, q) && !scriptPair(q, p);
+                    if (sameGlyph) {
+                        ImageProcessor.Box u = p.union(q);
+                        groups.remove(b);
+                        groups.set(a, u);
+                        changed = true;
+                        break outer;
+                    }
                 }
             }
-            if (best >= ratio * w) return true;
         }
-        return false;
+        groups.sort(Comparator.comparingInt(g -> g.x1));
+        return groups;
+    }
+
+    /**
+     * Похоже ли на «cand — степень или индекс базы base»: cand заметно меньше,
+     * стоит выше (ниже) середины базы и в основном СБОКУ от неё, а не поверх.
+     * Перекладина «π» накрывает стойку целиком — это не степень.
+     */
+    private static boolean scriptPair(ImageProcessor.Box base, ImageProcessor.Box cand) {
+        if (cand.height() > SMALL_RATIO * base.height()) return false;
+        boolean above = cand.y2 <= base.y1 + 0.5 * base.height();
+        boolean below = cand.y1 >= base.y2 - 0.5 * base.height();
+        if (!above && !below) return false;
+        return base.overlapX(cand) <= 0.5 * base.width();
+    }
+
+    /**
+     * Строка картинки сразу под верхней чертой (широкая горизонтальная полоса
+     * чернил в верхних 35% строк). -1, если такой полосы нет либо ниже есть
+     * ещё одна: две полосы — это «=», а не радикал.
+     */
+    private static int singleTopBarBottom(BufferedImage img, double ratio) {
+        int w = img.getWidth(), h = img.getHeight();
+        int last = -1;
+        for (int y = 0; y < Math.max(1, h * 35 / 100); y++) {
+            if (longestRun(img, y) >= ratio * w) last = y;
+        }
+        if (last < 0) return -1;
+        for (int y = last + 1; y < h; y++) {
+            if (longestRun(img, y) >= ratio * w) return -1;
+        }
+        return last + 1;
+    }
+
+    /** Длина самой длинной непрерывной полосы чернил в строке. */
+    private static int longestRun(BufferedImage img, int y) {
+        int run = 0, best = 0;
+        for (int x = 0; x < img.getWidth(); x++) {
+            if (((img.getRGB(x, y) >>> 24) & 0xff) > 10) {
+                run++;
+                if (run > best) best = run;
+            } else {
+                run = 0;
+            }
+        }
+        return best;
     }
 
     /** Степень/индекс должен быть буквой или цифрой (возможно, в скобках). */
@@ -320,7 +412,7 @@ public final class FormulaLayout {
 
     /** Ближайший бокс слева от черты, удовлетворяющий условию. */
     private static ImageProcessor.Box nearestLeft(
-            java.util.function.Predicate<ImageProcessor.Box> test,
+            Predicate<ImageProcessor.Box> test,
             ImageProcessor.Box bar, List<ImageProcessor.Box> boxes) {
         ImageProcessor.Box best = null;
         for (ImageProcessor.Box b : boxes) {
@@ -329,8 +421,10 @@ public final class FormulaLayout {
             // допуск — половина высоты самого бокса
             if (b.y1 > bar.y2) continue;
             if (b.y1 < bar.y1 - 0.5 * b.height()) continue;
+            // черта начинается у вершины галочки; небольшой заход черты на
+            // галочку (до двух толщин пера) — нормально
             int gap = bar.x1 - b.x2;
-            if (gap < 0 || gap > Math.max(15, 3.0 * Math.max(1, bar.height()))) continue;
+            if (gap < -12 || gap > Math.max(15, 3.0 * Math.max(1, bar.height()))) continue;
             if (best == null || b.x2 > best.x2) best = b;
         }
         return best != null && test.test(best) ? best : null;
@@ -338,8 +432,10 @@ public final class FormulaLayout {
 
     private static Region recognizeBox(ImageProcessor.Box box,
                                        Map<ImageProcessor.Box, FragmentResult> cache,
+                                       List<ImageProcessor.Box> leaves,
                                        Function<BufferedImage, FragmentResult> rec) {
         FragmentResult fr = cache.computeIfAbsent(box, b -> rec.apply(b.image));
+        leaves.add(box);
         Region r = new Region();
         r.append(fr.label, fr.nn, fr.knn);
         return r;

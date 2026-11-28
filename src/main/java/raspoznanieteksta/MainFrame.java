@@ -677,6 +677,18 @@ public class MainFrame extends JFrame {
         return top.isEmpty() ? 0.0 : top.get(0).getValue();
     }
 
+    /**
+     * Разбор содержимого холста по текущему режиму. В режиме «Формулы» — по
+     * штрихам, с 2D-структурой (дроби, степени, индексы, радикалы); в текстовых
+     * режимах — колонковая сегментация: буква из нескольких штрихов остаётся
+     * одним символом.
+     */
+    private FormulaLayout.ParseResult parseCanvas() {
+        return FormulaLayout.parseLine(drawPanel.getImage(), drawPanel.getStrokePolylines(),
+                Math.max(drawPanel.getWidth(), 1), Math.max(drawPanel.getHeight(), 1),
+                currentMode == Mode.FORMULAS, this::recognizeFragment);
+    }
+
     /** Распознавание строки/формулы ансамблем (с окном кандидатов для линейных). */
     private void onRecognizeLine() {
         BufferedImage img = drawPanel.getImage();
@@ -687,29 +699,21 @@ public class MainFrame extends JFrame {
 
         if (ImageProcessor.cropToContent(img) == null) { showInfo("Холст пуст."); return; }
 
-        // 2D-разбор по ШТРИХАМ (касания не мешают): дроби, степени, индексы,
-        // радикалы — как в редакторе формул Word
-        List<ImageProcessor.Box> boxes =
-                ImageProcessor.segmentStrokeInk(drawPanel.getStrokePolylines(),
-                        Math.max(drawPanel.getWidth(), 1), Math.max(drawPanel.getHeight(), 1));
-        FormulaLayout.ParseResult p = FormulaLayout.parseBoxes(boxes, this::recognizeFragment);
+        FormulaLayout.ParseResult p = parseCanvas();
         if (p.structured) {
             setResultText(p.linear, p.nnLine, null, p.knnLine, null);
             return;
         }
 
         // линейная строка — окно кандидатов для исправления
-        if (boxes.isEmpty()) { showInfo("Символы не найдены."); return; }
+        if (p.glyphs.isEmpty()) { showInfo("Символы не найдены."); return; }
 
         List<List<Map.Entry<String, Double>>> perFragment = new ArrayList<>();
-        StringBuilder nnLine = new StringBuilder(), knnLine = new StringBuilder();
-        for (ImageProcessor.Box box : boxes) {
-            double[] features = ImageProcessor.extractFeatures(box.image);
+        for (BufferedImage glyph : p.glyphs) {
+            double[] features = ImageProcessor.extractFeatures(glyph);
             List<Map.Entry<String, Double>> top = null;
             if (features != null) {
                 top = ensemble.recognize(features, 5, modeFilter());
-                nnLine.append(top1(ensemble.getLastNnTop()));
-                knnLine.append(top1(ensemble.getLastKnnTop()));
             }
             if (top == null || top.isEmpty()) {
                 List<Map.Entry<String, Double>> empty = new ArrayList<>();
@@ -728,7 +732,7 @@ public class MainFrame extends JFrame {
 
         StringBuilder sb = new StringBuilder();
         for (String c : chosen) sb.append(c);
-        setResultText(sb.toString(), nnLine.toString(), null, knnLine.toString(), null);
+        setResultText(sb.toString(), p.nnLine, null, p.knnLine, null);
     }
 
     /** Распознавание одного фрагмента холста ансамблем (для 2D-парсера). */
@@ -752,11 +756,8 @@ public class MainFrame extends JFrame {
         if (ensemble.readyReason() != null) return;
         if (ImageProcessor.cropToContent(img) == null) return;
 
-        List<ImageProcessor.Box> boxes =
-                ImageProcessor.segmentStrokeInk(drawPanel.getStrokePolylines(),
-                        Math.max(drawPanel.getWidth(), 1), Math.max(drawPanel.getHeight(), 1));
-        if (boxes.isEmpty()) return;
-        FormulaLayout.ParseResult p = FormulaLayout.parseBoxes(boxes, this::recognizeFragment);
+        FormulaLayout.ParseResult p = parseCanvas();
+        if (p.linear.isEmpty()) return;
         setResultText(p.linear, p.nnLine, null, p.knnLine, null);
     }
 
