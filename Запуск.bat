@@ -1,26 +1,41 @@
 @echo off
 rem ============================================================
-rem  Запуск приложения (двойной клик). Если проект ещё не
-rem  собран — сначала выполняется сборка.
+rem  Run the application (double-click). Builds first if needed.
 rem ============================================================
-chcp 65001 >nul
-setlocal
+setlocal EnableExtensions
 cd /d "%~dp0"
 
-where java >nul 2>nul
-if errorlevel 1 (
-    echo Java не найдена. Установите JDK 17+ или откройте проект в IntelliJ IDEA.
+rem ---- locate java.exe: JAVA_HOME, .jdks, Program Files, PATH ----
+set "JAVAEXE="
+if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" set "JAVAEXE=%JAVA_HOME%\bin\java.exe"
+if not defined JAVAEXE for /d %%D in ("%USERPROFILE%\.jdks\*") do (
+    if exist "%%D\bin\java.exe" if not defined JAVAEXE set "JAVAEXE=%%D\bin\java.exe"
+)
+if not defined JAVAEXE for /d %%D in ("C:\Program Files\Java\*") do (
+    if exist "%%D\bin\java.exe" if not defined JAVAEXE set "JAVAEXE=%%D\bin\java.exe"
+)
+if not defined JAVAEXE (
+    where java >nul 2>nul && set "JAVAEXE=java"
+)
+if not defined JAVAEXE (
+    echo [ERROR] Java not found. Install JDK 17+ or open the project in IntelliJ IDEA.
+    pause
+    exit /b 1
+)
+echo Using: "%JAVAEXE%"
+
+rem ---- build if needed ----
+if not exist "target\classes\raspoznanieteksta\Main.class" (
+    echo First build...
+    call "%~dp0Build.bat"
+)
+if not exist "target\cp.txt" call "%~dp0Build.bat"
+if not exist "target\classes\raspoznanieteksta\Main.class" (
+    echo [ERROR] Build failed - see messages above.
     pause
     exit /b 1
 )
 
-if not exist "target\classes\raspoznanieteksta\Main.class" (
-    echo Первая сборка...
-    call "%~dp0Сборка.bat"
-)
-if not exist "target\cp.txt" (
-    call "%~dp0Сборка.bat"
-)
-
+rem ---- run ----
 set /p CP=<"target\cp.txt"
-start "" javaw -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp "target\classes;%CP%" raspoznanieteksta.Main
+start "" "%JAVAEXE%" -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp "target\classes;%CP%" raspoznanieteksta.Main
