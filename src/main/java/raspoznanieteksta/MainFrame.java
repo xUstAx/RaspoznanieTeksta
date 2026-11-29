@@ -303,9 +303,47 @@ public class MainFrame extends JFrame {
         panel.add(inkBtn);
         panel.add(Box.createVerticalStrut(6));
         panel.add(pasteMathBtn);
+        panel.add(Box.createVerticalStrut(12));
+        panel.add(makeHorizontalSeparator());
+        panel.add(Box.createVerticalStrut(12));
+
+        JButton inkOpinionBtn = makeSideButton("Мнение Windows Ink",
+                "Что видит Windows-распознаватель рукописного ввода "
+                        + "(Microsoft.Ink, движок стека Ink to Math) в ваших штрихах",
+                e -> onWindowsInkOpinion());
+        panel.add(inkOpinionBtn);
 
         panel.add(Box.createVerticalGlue());
         return panel;
+    }
+
+    /** Третье мнение: что видит Windows-распознаватель в штрихах холста. */
+    private void onWindowsInkOpinion() {
+        if (!WindowsInkBridge.available()) {
+            showInfo("Microsoft.Ink.dll не найдена (компоненты Tablet PC отсутствуют).");
+            return;
+        }
+        var strokes = drawPanel.getStrokePolylines();
+        if (strokes.isEmpty()) { showInfo("Холст пуст."); return; }
+
+        var result = WindowsInkBridge.recognize(strokes,
+                Math.max(drawPanel.getWidth(), 1), Math.max(drawPanel.getHeight(), 1));
+        if (!result.ok) {
+            showError("Ошибка Windows Ink: " + result.error);
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder("Windows Ink видит в штрихах:\n");
+        int idx = 1;
+        for (var pl : strokes) {
+            String label = result.strokeLabels.getOrDefault(idx - 1, "?");
+            sb.append("  штрих ").append(idx).append(": '").append(label).append("'\n");
+            idx++;
+        }
+        sb.append("Вся строка: '").append(result.fullText).append("'\n\n")
+                .append("Качество зависит от похожести штрихов на буквы — для ")
+                .append("структурных знаков (дроби, радикалы) используется своя раскладка.");
+        showInfo(sb.toString());
     }
 
     private JButton makeSideButton(String text, String tooltip, java.awt.event.ActionListener l) {
