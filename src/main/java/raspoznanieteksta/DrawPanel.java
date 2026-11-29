@@ -219,8 +219,16 @@ public class DrawPanel extends JPanel {
 
     @Override
     protected void paintComponent(Graphics g) {
-        super.paintComponent(g); // белый фон
+        super.paintComponent(g); // фон от темы
         Graphics2D g2 = (Graphics2D) g;
+        // точечная сетка «поверхности для письма»
+        g2.setColor(new Color(0xE9, 0xEC, 0xF0));
+        int step = 24;
+        for (int y = step; y < getHeight(); y += step) {
+            for (int x = step; x < getWidth(); x += step) {
+                g2.fillRect(x, y, 1, 1);
+            }
+        }
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setColor(Color.BLACK);
         for (InkStroke s : strokes) {

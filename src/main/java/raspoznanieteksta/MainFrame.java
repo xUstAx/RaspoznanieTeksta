@@ -130,8 +130,8 @@ public class MainFrame extends JFrame {
     private JPanel createToolBar() {
         JPanel bar = new JPanel();
         bar.setLayout(new BoxLayout(bar, BoxLayout.Y_AXIS));
-        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Color.LIGHT_GRAY));
-        bar.setBackground(new Color(245, 245, 245));
+        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0xE0, 0xE4, 0xEA)));
+        bar.setOpaque(false);
 
         // --- Ряд 1: инструменты и распознавание ---
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 2));
@@ -238,7 +238,7 @@ public class MainFrame extends JFrame {
                 BorderFactory.createEmptyBorder(8, 8, 8, 4),
                 BorderFactory.createTitledBorder("Распознавание")));
         panel.setPreferredSize(new Dimension(210, 0));
-        panel.setBackground(new Color(240, 246, 255));
+        panel.setOpaque(false);
 
         JButton trainBtn = makeSideButton("Обучить",
                 "Добавить нарисованный символ в «мои» образцы (сохраняется сразу)",
@@ -273,10 +273,36 @@ public class MainFrame extends JFrame {
         JButton wordBtn = makeSideButton("В Word (MathML)",
                 "Скопировать распознанную формулу как MathML — Вставка → Уравнение в Word → Ctrl+V",
                 e -> onCopyWord());
+        JButton wordNativeBtn = makeSideButton("В Word (уравнение)",
+                "Конвертировать в OMML (через офисный MML2OMML.XSL) и положить в буфер — "
+                        + "вставка прямо в тело документа Word даёт нативное уравнение",
+                e -> onCopyWordNative());
+        JButton openWordBtn = makeSideButton("Открыть в Word",
+                "Сохранить формулу во временный файл и открыть в Word (COM)",
+                e -> onOpenInWord());
+        JButton inkBtn = makeSideButton("Windows Ink (панель)",
+                "Открыть штатную панель математического ввода Windows — "
+                        + "тот же распознаватель, что у Word; результат скопируйте и "
+                        + "нажмите «Вставить MathML из буфера»",
+                e -> onOpenWindowsInk());
+        JButton pasteMathBtn = makeSideButton("Вставить MathML из буфера",
+                "Прочитать MathML из буфера (например, из панели Windows Ink) — "
+                        + "формула попадёт в результат и в экспорт в Word",
+                e -> onPasteMathMl());
 
         panel.add(photoBtn);
         panel.add(Box.createVerticalStrut(6));
         panel.add(wordBtn);
+        panel.add(Box.createVerticalStrut(6));
+        panel.add(wordNativeBtn);
+        panel.add(Box.createVerticalStrut(6));
+        panel.add(openWordBtn);
+        panel.add(Box.createVerticalStrut(12));
+        panel.add(makeHorizontalSeparator());
+        panel.add(Box.createVerticalStrut(12));
+        panel.add(inkBtn);
+        panel.add(Box.createVerticalStrut(6));
+        panel.add(pasteMathBtn);
 
         panel.add(Box.createVerticalGlue());
         return panel;
@@ -321,7 +347,7 @@ public class MainFrame extends JFrame {
         JPanel resultRow = new JPanel(new BorderLayout(8, 0));
         resultRow.add(new JLabel("Результат:"), BorderLayout.WEST);
         resultField.setEditable(false);
-        resultField.setFont(resultField.getFont().deriveFont(Font.BOLD, 18f));
+        resultField.setFont(new Font("Cambria Math", Font.BOLD, 22));
         resultField.setToolTipText("Распознанный текст (ансамбль). Можно скопировать.");
         resultRow.add(resultField, BorderLayout.CENTER);
 
@@ -332,7 +358,7 @@ public class MainFrame extends JFrame {
         resultRow.add(rightBox, BorderLayout.EAST);
 
         verdictLabel.setFont(verdictLabel.getFont().deriveFont(Font.PLAIN, 12f));
-        verdictLabel.setForeground(new Color(60, 60, 60));
+        verdictLabel.setForeground(new Color(0x50, 0x62, 0x72));
 
         JPanel center = new JPanel(new BorderLayout());
         center.add(resultRow, BorderLayout.CENTER);
@@ -747,6 +773,83 @@ public class MainFrame extends JFrame {
 
     private String top1(List<Map.Entry<String, Double>> top) {
         return top.isEmpty() ? "?" : top.get(0).getKey();
+    }
+
+    /** Экспорт в Word нативным уравнением: MathML → OMML (офисный XSLT) → буфер. */
+    private void onCopyWordNative() {
+        if (lastRaw.isEmpty()) { showInfo("Сначала распознайте формулу."); return; }
+        try {
+            WordBridge.copyEquationForWord(MathMlBuilder.toMathMl(lastRaw));
+            showInfo("Уравнение (OMML) в буфере. Вставьте (Ctrl+V) прямо в документ Word — "
+                    + "появится нативная формула.");
+        } catch (Exception ex) {
+            showInfo("OMML недоступен (" + ex.getMessage() + "). "
+                    + "Используйте «В Word (MathML)»: MathML вставляется в "
+                    + "редактор уравнений Word вручную.");
+        }
+    }
+
+    /** Открыть формулу в Word (временный файл, COM; при ошибке — просмотрщик). */
+    private void onOpenInWord() {
+        if (lastRaw.isEmpty()) { showInfo("Сначала распознайте формулу."); return; }
+        try {
+            WordBridge.openInWord(MathMlBuilder.toMathMl(lastRaw));
+            showInfo("Формула открыта в Word.");
+        } catch (Exception ex) {
+            showInfo("Не удалось открыть Word: " + ex.getMessage());
+        }
+    }
+
+    /** Запускает панель математического ввода Windows (движок Word). */
+    private void onOpenWindowsInk() {
+        java.util.List<String> candidates = java.util.List.of(
+                "C:\\Program Files\\Common Files\\Microsoft Shared\\INK\\mip.exe",
+                "C:\\Windows\\System32\\mip.exe");
+        for (String path : candidates) {
+            java.io.File mip = new java.io.File(path);
+            if (mip.isFile()) {
+                try {
+                    new ProcessBuilder(mip.getAbsolutePath()).start();
+                    showInfo("Панель математического ввода открыта. Напишите формулу там, "
+                            + "затем «Копировать» и «Вставить MathML из буфера» здесь.");
+                    return;
+                } catch (Exception ex) {
+                    showError("Не удалось запустить панель: " + ex.getMessage());
+                    return;
+                }
+            }
+        }
+        showInfo("Панель математического ввода Windows не найдена "
+                + "(компонент «Распознавание математического ввода»).");
+    }
+
+    /** Читает MathML из буфера и проводит его через экспорт в Word. */
+    private void onPasteMathMl() {
+        String clip = "";
+        try {
+            clip = (String) Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .getData(java.awt.datatransfer.DataFlavor.stringFlavor);
+        } catch (Exception ex) {
+            showInfo("Буфер обмена недоступен.");
+            return;
+        }
+        if (clip == null || clip.isEmpty()) { showInfo("Буфер обмена пуст."); return; }
+        if (clip.contains("<math")) {
+            try {
+                WordBridge.copyEquationForWord(clip);
+                showInfo("MathML из буфера конвертирован в OMML и снова в буфере — "
+                        + "вставьте (Ctrl+V) прямо в документ Word.");
+                return;
+            } catch (Exception ex) {
+                showInfo("Конвертер Office не найден; MathML остался в буфере — "
+                        + "вставьте в редактор уравнений Word вручную.");
+                return;
+            }
+        }
+        // не MathML — считаем линейной записью формулы
+        setResultText(clip.trim(), clip.trim(), null, clip.trim(), null);
+        showInfo("В результат помещена линейная запись из буфера. "
+                + "«В Word (MathML)» превратит её в уравнение.");
     }
 
     /** Тихое динамическое распознавание строки/формулы (без диалогов). */

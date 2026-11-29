@@ -34,6 +34,12 @@
             <artifactId>slf4j-simple</artifactId>
             <version>1.7.36</version>
         </dependency>
+        <!-- Современная тема оформления для Swing -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>3.4.1</version>
+        </dependency>
         <!-- Тесты -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
