@@ -23,6 +23,37 @@
       <version>5.10.2</version>
       <scope>test</scope>
     </dependency>
+
+    <!-- нейросеть для разбора русских описаний -->
+    <dependency>
+      <groupId>org.deeplearning4j</groupId>
+      <artifactId>deeplearning4j-nn</artifactId>
+      <version>1.0.0-M2.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.nd4j</groupId>
+      <artifactId>nd4j-native-platform</artifactId>
+      <version>1.0.0-M2.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <version>2.0.12</version>
+    </dependency>
+
+    <!-- предпросмотр формулы (рендер MathML) -->
+    <dependency>
+      <groupId>net.sourceforge.jeuclid</groupId>
+      <artifactId>jeuclid-core</artifactId>
+      <version>3.1.9</version>
+    </dependency>
+
+    <!-- внешний вид -->
+    <dependency>
+      <groupId>com.formdev</groupId>
+      <artifactId>flatlaf</artifactId>
+      <version>3.4.1</version>
+    </dependency>
   </dependencies>
 
   <build>
@@ -32,7 +63,7 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.2.5</version>
         <configuration>
-          <argLine>-Xmx256m</argLine>
+          <argLine>-Xmx1g</argLine>
         </configuration>
       </plugin>
       <plugin>
