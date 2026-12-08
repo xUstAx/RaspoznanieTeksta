@@ -1,13 +1,11 @@
-package raspoznanieteksta;
+package formulagen;
 
 import java.awt.Desktop;
 import java.awt.Toolkit;
-import javax.xml.transform.Result;
-import javax.xml.transform.Source;
-import javax.xml.transform.Transformer;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
 import java.io.File;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -131,6 +129,7 @@ public final class WordBridge {
     /**
      * Кладёт в буфер обмена уравнение для Word: HTML-вкус с `<m:oMath>` и
      * обычный текст (линейная запись) для остальных приложений.
+     * После этого в Word достаточно нажать Ctrl+V.
      */
     public static final java.awt.datatransfer.DataFlavor HTML_FLAVOR;
 
@@ -142,10 +141,9 @@ public final class WordBridge {
         }
     }
 
-    public static void copyEquationForWord(String mathMl) throws Exception {
+    public static void copyEquationForWord(String mathMl, String linearText) throws Exception {
         String omml = mathMlToOmml(mathMl);
         String payload = buildWordHtmlPayload(omml);
-        String linear = linearFallback(mathMl);
 
         java.awt.datatransfer.Transferable t = new java.awt.datatransfer.Transferable() {
             @Override
@@ -164,22 +162,11 @@ public final class WordBridge {
             public Object getTransferData(java.awt.datatransfer.DataFlavor flavor)
                     throws java.awt.datatransfer.UnsupportedFlavorException {
                 if (flavor.match(HTML_FLAVOR)) return payload;
-                if (flavor.equals(java.awt.datatransfer.DataFlavor.stringFlavor)) return linear;
+                if (flavor.equals(java.awt.datatransfer.DataFlavor.stringFlavor)) return linearText;
                 throw new java.awt.datatransfer.UnsupportedFlavorException(flavor);
             }
         };
         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(t, null);
-    }
-
-    /** Линейная запись формулы (без разметки) для обычного текстового буфера. */
-    public static String linearFallback(String mathMl) {
-        return mathMl
-                .replace("<m:f>", "").replace("</m:f>", "")
-                .replace("<m:num>", "").replace("</m:num>", "")
-                .replace("<m:den>", "").replace("</m:den>", "")
-                .replaceAll("</?m:[a-zA-Z]+[^>]*>", "")
-                .replace("&lt;", "<").replace("&gt;", ">")
-                .trim();
     }
 
     /** Сохраняет формулу как HTML-файл с OMML и открывает его в Word. */

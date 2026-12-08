@@ -1,0 +1,220 @@
+package formulagen;
+
+import formulagen.Lexer.Kind;
+import formulagen.Lexer.Token;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Рекурсивный нисходящий парсер: список токенов -> AST формулы.
+ *
+ * Грамматика:
+ *   row   := item*
+ *   item  := atom (('^' arg) | ('_' arg))*
+ *   arg   := '{' row '}' | atom-simple
+ *   atom  := NUM | NAME | OPER | '(' row ')' | '[' row ']'
+ *          | frac{row}{row} | sqrt{row} | root{row}{row} | abs{row}
+ *          | bar/vec/hat/tilde{row}
+ */
+final class Parser {
+
+    private final List<Token> tokens;
+    private int pos;
+
+    private Parser(List<Token> tokens) {
+        this.tokens = tokens;
+    }
+
+    /** Разбирает строку описания в AST. Бросает FormulaException. */
+    static Ast.Row parse(String src) {
+        Parser p = new Parser(Lexer.tokenize(src));
+        Ast.Row row = p.parseRow(null);
+        if (p.pos < p.tokens.size()) {
+            Token t = p.peek();
+            throw new FormulaException("Лишняя закрывающая скобка «" + t.text() + "» на позиции " + t.pos());
+        }
+        return row;
+    }
+
+    // --- вспомогательные ---
+
+    private Token peek() {
+        return pos < tokens.size() ? tokens.get(pos) : null;
+    }
+
+    private Token next() {
+        Token t = peek();
+        if (t == null) throw new FormulaException("Неожиданный конец описания формулы");
+        pos++;
+        return t;
+    }
+
+    private boolean match(Kind kind) {
+        Token t = peek();
+        if (t != null && t.kind() == kind) { pos++; return true; }
+        return false;
+    }
+
+    // --- грамматика ---
+
+    /** Разбирает последовательность до конца ввода или закрывающей скобки stop. */
+    private Ast.Row parseRow(Kind stop) {
+        List<Ast> items = new ArrayList<>();
+        while (true) {
+            Token t = peek();
+            if (t == null || t.kind() == stop) break;
+            items.add(parseItem());
+        }
+        return new Ast.Row(items);
+    }
+
+    private Ast parseItem() {
+        Ast base = parseAtom();
+        // индексы: ^ и _ в любом порядке, в том числе оба сразу
+        Ast sub = null;
+        Ast sup = null;
+        while (true) {
+            Token t = peek();
+            if (t == null) break;
+            if (t.kind() == Kind.CARET && sup == null) {
+                pos++;
+                sup = parseArg();
+            } else if (t.kind() == Kind.UNDERSCORE && sub == null) {
+                pos++;
+                sub = parseArg();
+            } else {
+                break;
+            }
+        }
+        Ast node;
+        if (sub == null && sup == null) {
+            node = base;
+        } else if (base instanceof Ast.BigOp big && big.under() && sup == null) {
+            // lim: нижний индекс идёт ПОД знаком
+            node = new Ast.BigOp(big.unicode(), sub, null, true);
+        } else {
+            node = new Ast.Script(base, sub, sup);
+        }
+        // дробь через слэш: числитель — уже разобранное, знаменатель — следующий элемент
+        Token t = peek();
+        if (t != null && t.kind() == Kind.OPER && t.text().equals("/")) {
+            pos++;
+            Ast den = parseItem();
+            return new Ast.Frac(node, den);
+        }
+        return node;
+    }
+
+    /** Аргумент индекса: {последовательность} или один простой элемент. */
+    private Ast parseArg() {
+        Token t = peek();
+        if (t == null) throw new FormulaException("После ^ или _ ожидается аргумент");
+        if (t.kind() == Kind.LBRACE) {
+            pos++;
+            Ast.Row inner = parseRow(Kind.RBRACE);
+            next(); // съедаем }
+            return inner;
+        }
+        // одиночный элемент без скобок: число, буква, имя
+        if (t.kind() == Kind.NUM) { pos++; return new Ast.Num(t.text()); }
+        if (t.kind() == Kind.NAME) { pos++; return nameToNode(t); }
+        if (t.kind() == Kind.OPER) { pos++; return new Ast.Oper(t.text()); }
+        throw new FormulaException("После ^ или _ ожидается {…} или один символ, найдено «" + t.text() + "»");
+    }
+
+    private Ast parseAtom() {
+        Token t = peek();
+        if (t == null) throw new FormulaException("Неожиданный конец описания формулы");
+
+        switch (t.kind()) {
+            case NUM -> { pos++; return new Ast.Num(t.text()); }
+            case OPER -> { pos++; return new Ast.Oper(t.text()); }
+            case LPAREN -> { pos++; return group('(', Kind.RPAREN, ')'); }
+            case LBRACK -> { pos++; return group('[', Kind.RBRACK, ']'); }
+            case LBRACE -> { pos++; return group('{', Kind.RBRACE, '}'); }
+            case RPAREN, RBRACK, RBRACE -> throw new FormulaException(
+                    "Лишняя закрывающая скобка «" + t.text() + "» на позиции " + t.pos());
+            case CARET, UNDERSCORE -> throw new FormulaException(
+                    "«" + t.text() + "» без основания: индекс должен идти после выражения, позиция " + t.pos());
+            case NAME -> {
+                pos++;
+                Ast node = nameToNode(t);
+                // вызов функции: sin(x) — скобки приклеиваются к имени
+                if (node instanceof Ast.Func && peek() != null
+                        && peek().kind() == Kind.LPAREN) {
+                    Ast args = parseAtom();
+                    return new Ast.Row(java.util.List.of(node, args));
+                }
+                return node;
+            }
+            default -> throw new FormulaException("Неожиданный токен «" + t.text() + "»");
+        }
+    }
+
+    /** Скобочная группа с сохранением вида скобок. */
+    private Ast.Group group(char open, Kind stopKind, char close) {
+        Ast.Row inner = parseRow(stopKind);
+        Token end = peek();
+        if (end == null || end.kind() != stopKind) {
+            throw new FormulaException("Не закрыта скобка «" + open + "»");
+        }
+        pos++;
+        return new Ast.Group(open, inner, close);
+    }
+
+    /** Превращает NAME-токен в узел: конструкция, функция, большая операция или переменная. */
+    private Ast nameToNode(Token t) {
+        String name = t.text();
+        switch (name) {
+            case "frac" -> {
+                return new Ast.Frac(bracedArg("frac"), bracedArg("frac"));
+            }
+            case "sqrt" -> {
+                return new Ast.Sqrt(bracedArg("sqrt"));
+            }
+            case "root" -> {
+                Ast index = bracedArg("root");
+                Ast arg = bracedArg("root");
+                return new Ast.Root(index, arg);
+            }
+            case "abs" -> {
+                Ast inner = bracedArg("abs");
+                return new Ast.Group('|', inner, '|');
+            }
+            case "bar", "vec", "hat", "tilde" -> {
+                return new Ast.Accent(name, bracedArg(name));
+            }
+            case "lim" -> {
+                // lim сам разберёт нижний индекс в parseItem
+                return new Ast.BigOp("lim", null, null, true);
+            }
+            default -> {
+                String sym = Lexer.BIGOPS.get(name);
+                if (sym != null) return new Ast.BigOp(sym, null, null, false);
+                String greek = Lexer.GREEK.get(name);
+                if (greek != null) return new Ast.Ident(name, greek);
+                String fn = Lexer.FUNCS.get(name);
+                if (fn != null) return new Ast.Func(fn);
+                String symbol = Lexer.SYMBOLS.get(name);
+                if (symbol != null) {
+                    // символы-отношения и стрелки — операторы, остальное — переменные
+                    return new Ast.Oper(symbol);
+                }
+                return new Ast.Ident(name, name);
+            }
+        }
+    }
+
+    /** Обязательный аргумент в фигурных скобках: frac{…}{…}, sqrt{…}. */
+    private Ast bracedArg(String what) {
+        Token t = peek();
+        if (t == null || t.kind() != Kind.LBRACE) {
+            throw new FormulaException("После «" + what + "» ожидается {…} с аргументом");
+        }
+        pos++;
+        Ast.Row inner = parseRow(Kind.RBRACE);
+        next(); // съедаем }
+        return inner;
+    }
+}

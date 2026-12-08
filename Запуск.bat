@@ -25,12 +25,12 @@ if not defined JAVAEXE (
 echo Using: "%JAVAEXE%"
 
 rem ---- build if needed ----
-if not exist "target\classes\raspoznanieteksta\Main.class" (
+if not exist "target\classes\formulagen\Main.class" (
     echo First build...
     call "%~dp0Build.bat"
 )
 if not exist "target\cp.txt" call "%~dp0Build.bat"
-if not exist "target\classes\raspoznanieteksta\Main.class" (
+if not exist "target\classes\formulagen\Main.class" (
     echo [ERROR] Build failed - see messages above.
     pause
     exit /b 1
@@ -38,4 +38,4 @@ if not exist "target\classes\raspoznanieteksta\Main.class" (
 
 rem ---- run ----
 set /p CP=<"target\cp.txt"
-start "" "%JAVAEXE%" -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp "target\classes;%CP%" raspoznanieteksta.Main
+start "" "%JAVAEXE%" -cp "target\classes;%CP%" formulagen.Main
