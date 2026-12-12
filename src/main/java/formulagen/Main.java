@@ -243,6 +243,8 @@ public class Main extends JFrame {
             @Override public void removeUpdate(DocumentEvent e) { refreshTimer.restart(); }
             @Override public void changedUpdate(DocumentEvent e) { refreshTimer.restart(); }
         });
+        // смена режима меняет разбор того же текста — просмотр тоже обновляется
+        mode.addActionListener(e -> refreshTimer.restart());
     }
 
     private void insertAtCaret(String text) {
@@ -253,35 +255,40 @@ public class Main extends JFrame {
 
     // --- разбор по текущему режиму ---
 
-    private String currentMathMl() {
+    private Ast.Row currentFormula() {
         String text = input.getText().trim();
         return switch (mode.getSelectedIndex()) {
-            case 0 -> FormulaGenerator.generateMathMl(text);
+            case 0 -> FormulaGenerator.parse(text);
             case 1 -> {
                 ruEngine.setUseNn(false);
-                yield MathMlGen.toMathMl(ruEngine.parse(text));
+                yield ruEngine.parse(text);
             }
             default -> {
                 ruEngine.setUseNn(true);
-                yield MathMlGen.toMathMl(ruEngine.parse(text));
+                yield ruEngine.parse(text);
             }
         };
     }
 
+    private String currentMathMl() {
+        return MathMlGen.toMathMl(currentFormula());
+    }
+
     private String linearOfCurrent() {
-        String text = input.getText().trim();
-        return switch (mode.getSelectedIndex()) {
-            case 0 -> FormulaGenerator.generateLinear(text);
-            default -> MathMlGen.toLinear(ruEngine.parse(text));
-        };
+        return MathMlGen.toLinear(currentFormula());
     }
 
     private void refreshPreview() {
         try {
-            String mathMl = currentMathMl();
-            preview.showMathMl(mathMl, linearOfCurrent());
+            Ast.Row formula = currentFormula();
+            preview.showFormula(formula, MathMlGen.toLinear(formula));
             okSilent("Разобрано.");
         } catch (Exception ex) {
+            if (input.getText().trim().isEmpty()) {
+                preview.clear();
+            } else {
+                preview.markStale();
+            }
             status.setForeground(new Color(170, 0, 0));
             status.setText("Не разобрано: " + ex.getMessage());
         }
@@ -304,6 +311,10 @@ public class Main extends JFrame {
 
     /** Обучение в фоновом потоке, чтобы не подвешивать интерфейс. */
     private void retrainNeural() {
+        File dir = MODEL_FILE.getParentFile();
+        if (dir != null) {
+            dir.mkdirs();
+        }
         status.setForeground(new Color(120, 120, 120));
         status.setText("Обучение нейросети (2 000 описаний, фон)…");
         new SwingWorker<Double, Void>() {

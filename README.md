@@ -5,7 +5,7 @@
 уравнение Microsoft Word.
 
 ```
-описание ─┬─ компактный синтаксис ──→ парсер ──→ AST ─┐
+описание ─┬─ компактный синтаксис ──→ парсер ──→ AST ─┬─→ LaTeX → предпросмотр (JLatexMath)
           └─ русский текст ──→ теггер (словарь + DL4J) ┘
                                                   ↓
                     MathML → MML2OMML.XSL (Office) → OMML → Word
@@ -18,7 +18,9 @@
   угадываются по контексту;
 - **выпадающие списки** сверху: шаблоны конструкций и символы вставляются
   в описание одним щелчком;
-- **динамический просмотр формулы** слева (рендер MathML, JEuclid);
+- **предпросмотр формулы** слева: нарисованная формула (JLatexMath), под ней
+  подпись — её линейная запись; пока описание не разбирается, прежняя формула
+  остаётся бледной;
 - вставка в Word через буфер обмена (Ctrl+V) — уравнение вставляется как
   **родная формула Word**, которую можно редактировать;
 - открытие формулы в новом документе Word;
@@ -83,13 +85,15 @@ lim_{n to infty} (1 + 1/n)^n = e
 - `formulagen.Lexer` — лексер: имена, числа, операторы;
 - `formulagen.Parser` — рекурсивный нисходящий парсер → `formulagen.Ast`;
 - `formulagen.MathMlGen` — генерация Presentation MathML и линейной записи;
+- `formulagen.LatexGen` — генерация LaTeX из AST (для предпросмотра);
 - `formulagen.RuWords` — словарь русского описания (роли слов);
 - `formulagen.DictTagger` / `formulagen.NnTagger` — разметчики ролей
   (словарный и нейросетевой LSTM на DL4J);
 - `formulagen.DatasetGen` — генератор синтетических обучающих описаний;
 - `formulagen.Assembler` — сборка AST из размеченных слов;
 - `formulagen.RuEngine` — гибридный движок русского разбора;
-- `formulagen.PreviewPanel` — динамический просмотр (JEuclid);
+- `formulagen.PreviewPanel` — предпросмотр: рисованная формула и подпись под
+  ней (JLatexMath);
 - `formulagen.WordBridge` — MathML → OMML (MML2OMML.XSL), CF_HTML
   в буфер обмена, открытие в Word;
 - `formulagen.Main` — окно Swing.

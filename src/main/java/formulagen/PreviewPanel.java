@@ -1,74 +1,91 @@
 package formulagen;
 
-import net.sourceforge.jeuclid.LayoutContext;
-import net.sourceforge.jeuclid.context.LayoutContextImpl;
-import net.sourceforge.jeuclid.layout.JEuclidView;
-import org.w3c.dom.Document;
+import org.scilab.forge.jlatexmath.TeXConstants;
+import org.scilab.forge.jlatexmath.TeXFormula;
+import org.scilab.forge.jlatexmath.TeXIcon;
 
 import javax.swing.JComponent;
-import javax.swing.JScrollPane;
-import javax.swing.JTextPane;
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Динамический просмотр формулы слева: рендер MathML (JEuclid).
- * Если библиотека недоступна — показывает линейную запись и исходник MathML.
+ * Панель предпросмотра слева: нарисованная формула (JLatexMath), под ней
+ * подпись — её линейная запись. Пока описание не разбирается, прежняя
+ * формула остаётся, но бледнеет.
  */
 public class PreviewPanel extends JComponent {
 
-    private JEuclidView view;
-    private float viewW;
-    private float viewH;
+    /** Кегль формулы; длинная формула уменьшается, чтобы влезть в панель. */
+    private static final float FORMULA_SIZE = 34f;
+    /** Поля панели и отступ подписи от формулы. */
+    private static final int PAD = 12;
+    private static final Font CAPTION_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+    private static final FontMetrics CAPTION_METRICS = metrics(CAPTION_FONT);
+    private static final Color STALE_COLOR = new Color(190, 190, 190);
+    private static final Color CAPTION_COLOR = new Color(110, 110, 110);
 
-    private final JTextPane fallback = new JTextPane();
-    private boolean useFallback;
+    private TeXIcon icon;
+    private boolean stale;
+    private String notice;
+
+    /** Подпись под формулой: линейная запись. */
+    private String caption = "";
 
     public PreviewPanel() {
         setBackground(Color.WHITE);
         setOpaque(true);
-        fallback.setEditable(false);
-        fallback.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        try {
-            Class.forName("net.sourceforge.jeuclid.layout.JEuclidView");
-        } catch (Throwable t) {
-            enableFallback();
-        }
     }
 
-    /** Обновляет просмотр формулой из MathML. */
-    public void showMathMl(String mathMl, String linear) {
-        if (useFallback) {
-            fallback.setText("Формула (линейная запись):\n" + linear
-                    + "\n\nMathML:\n" + mathMl);
-            return;
+    /** Показывает формулу, собранную из описания; linear — подпись под ней. */
+    public void showFormula(Ast.Row formula, String linear) {
+        String latex = LatexGen.toLatex(formula);
+        icon = null;
+        notice = null;
+        if (!latex.isBlank()) {
+            try {
+                icon = new TeXFormula(latex).createTeXIcon(TeXConstants.STYLE_DISPLAY, FORMULA_SIZE);
+            } catch (RuntimeException e) {
+                notice = "Эту формулу не удалось нарисовать"; // подпись остаётся
+            }
         }
-        try {
-            Document doc = DocumentBuilderFactory.newInstance()
-                    .newDocumentBuilder()
-                    .parse(new ByteArrayInputStream(mathMl.getBytes(StandardCharsets.UTF_8)));
-            LayoutContext ctx = LayoutContextImpl.getDefaultLayoutContext();
-            view = new JEuclidView(doc, ctx, null);
-            viewW = view.getWidth();
-            viewH = view.getAscentHeight() + view.getDescentHeight();
-            revalidate();
-            repaint();
-        } catch (Throwable t) {
-            enableFallback();
-            showMathMl(mathMl, linear);
-        }
+        stale = false;
+        caption = linear;
+        repaint();
     }
 
-    private void enableFallback() {
-        useFallback = true;
-        setLayout(new BorderLayoutAdapter());
-        add(new JScrollPane(fallback));
+    /** Описание перестало разбираться: формула остаётся, но бледнеет. */
+    public void markStale() {
+        stale = true;
+        repaint();
+    }
+
+    /** Убирает формулу и подпись. */
+    public void clear() {
+        icon = null;
+        notice = null;
+        stale = false;
+        caption = "";
+        repaint();
+    }
+
+    /** Линейная запись из подписи. */
+    public String getCaptionText() {
+        return caption;
+    }
+
+    /** Высота полосы подписи при данной ширине панели. */
+    int captionHeight(int panelWidth) {
+        if (caption.isBlank()) return 0;
+        return wrap(caption, CAPTION_METRICS, panelWidth - 2 * PAD).size()
+                * CAPTION_METRICS.getHeight() + PAD;
     }
 
     @Override
@@ -76,15 +93,78 @@ public class PreviewPanel extends JComponent {
         Graphics2D g = (Graphics2D) g0;
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, getWidth(), getHeight());
-        if (view == null) return;
+
+        int capHeight = captionHeight(getWidth());
+        Graphics2D area = (Graphics2D) g.create();
+        paintFormula(area, getHeight() - capHeight);
+        area.dispose();
+
+        if (capHeight > 0) {
+            int line = CAPTION_METRICS.getHeight();
+            g.setFont(CAPTION_FONT);
+            g.setColor(CAPTION_COLOR);
+            int y = getHeight() - capHeight + PAD / 2 + g.getFontMetrics().getAscent();
+            for (String s : wrap(caption, CAPTION_METRICS, getWidth() - 2 * PAD)) {
+                g.drawString(s, PAD, y);
+                y += line;
+            }
+        }
+    }
+
+    /** Рисует формулу по центру области высотой areaHeight (без полосы подписи). */
+    private void paintFormula(Graphics2D g, int areaHeight) {
+        if (icon == null) {
+            if (notice != null) {
+                g.setFont(CAPTION_FONT);
+                g.setColor(CAPTION_COLOR);
+                g.drawString(notice, PAD, PAD + g.getFontMetrics().getAscent());
+            }
+            return;
+        }
+        // длинная формула уменьшается, чтобы влезть в панель
+        double fit = Math.min((double) (getWidth() - 2 * PAD) / icon.getIconWidth(),
+                (double) (areaHeight - 2 * PAD) / icon.getIconHeight());
+        double scale = Math.max(0.05, Math.min(1d, fit));
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.scale(scale, scale);
+        // paintIcon принимает левый верхний угол рамки формулы
+        int x = Math.max(PAD, (int) ((getWidth() / scale - icon.getIconWidth()) / 2));
+        int y = Math.max(PAD, (int) ((areaHeight / scale - icon.getIconHeight()) / 2));
+        icon.setForeground(stale ? STALE_COLOR : Color.BLACK);
+        icon.paintIcon(this, g, x, y);
+    }
+
+    /** Переносит текст по словам под заданную ширину (длинное слово рвётся посимвольно). */
+    static List<String> wrap(String text, FontMetrics fm, int width) {
+        if (width <= 0) return List.of(text);
+        List<String> lines = new ArrayList<>();
+        int start = 0;
+        int n = text.length();
+        while (start < n) {
+            int end = start;
+            while (end < n && fm.stringWidth(text.substring(start, end + 1)) <= width) end++;
+            if (end == n) {
+                lines.add(text.substring(start));
+                break;
+            }
+            // отступаем до последнего пробела, чтобы не рвать слово
+            int space = text.lastIndexOf(' ', end);
+            int cut = space > start ? space : end;
+            lines.add(text.substring(start, cut));
+            start = cut;
+            while (start < n && text.charAt(start) == ' ') start++;
+        }
+        return lines;
+    }
+
+    private static FontMetrics metrics(Font font) {
+        BufferedImage img = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
         try {
-            double scale = 2.0; // для чёткости на высоком DPI
-            g.scale(scale, scale);
-            double x = Math.max(8, (getWidth() / scale - viewW) / 2);
-            double y = Math.max(8, (getHeight() / scale - viewH) / 2);
-            view.draw(g, (float) x, (float) (y + view.getAscentHeight()));
-        } catch (Throwable ignored) {
-            // не роняем перерисовку
+            return g.getFontMetrics(font);
+        } finally {
+            g.dispose();
         }
     }
 
@@ -92,7 +172,4 @@ public class PreviewPanel extends JComponent {
     public Dimension getPreferredSize() {
         return new Dimension(340, 220);
     }
-
-    /** Узкая заглушка BorderLayout, чтобы не тащить импорт в свинг-код выше. */
-    private static final class BorderLayoutAdapter extends java.awt.BorderLayout {}
 }

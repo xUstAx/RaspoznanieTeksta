@@ -5,6 +5,11 @@ package formulagen;
  */
 public final class FormulaGenerator {
 
+    /** Описание в компактном синтаксисе → AST формулы. Бросает FormulaException. */
+    public static Ast.Row parse(String description) {
+        return Parser.parse(description);
+    }
+
     /** Описание формулы → документ MathML. Бросает FormulaException. */
     public static String generateMathMl(String description) {
         return MathMlGen.fromDescription(description);

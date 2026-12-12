@@ -41,11 +41,11 @@
       <version>2.0.12</version>
     </dependency>
 
-    <!-- предпросмотр формулы (рендер MathML) -->
+    <!-- предпросмотр формулы (рисованная формула из LaTeX) -->
     <dependency>
-      <groupId>net.sourceforge.jeuclid</groupId>
-      <artifactId>jeuclid-core</artifactId>
-      <version>3.1.9</version>
+      <groupId>org.scilab.forge</groupId>
+      <artifactId>jlatexmath</artifactId>
+      <version>1.0.7</version>
     </dependency>
 
     <!-- внешний вид -->
