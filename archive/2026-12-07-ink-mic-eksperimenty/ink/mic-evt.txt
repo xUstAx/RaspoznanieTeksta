@@ -1,0 +1,13 @@
+tip: _IMathInputControlEvents
+Insert memid=0 inv=INVOKE_FUNC (vt=8
+Insert memid=0 inv=INVOKE_FUNC (vt=8)
+Close memid=1 inv=INVOKE_FUNC ()
+Paint memid=2 inv=INVOKE_FUNC (vt=29
+Paint memid=2 inv=INVOKE_FUNC (vt=29, vt=3
+Paint memid=2 inv=INVOKE_FUNC (vt=29, vt=3, vt=3
+Paint memid=2 inv=INVOKE_FUNC (vt=29, vt=3, vt=3, vt=3
+Paint memid=2 inv=INVOKE_FUNC (vt=29, vt=3, vt=3, vt=3, vt=3
+Paint memid=2 inv=INVOKE_FUNC (vt=29, vt=3, vt=3, vt=3, vt=3, vt=3
+Paint memid=2 inv=INVOKE_FUNC (vt=29, vt=3, vt=3, vt=3, vt=3, vt=3, vt=3
+Paint memid=2 inv=INVOKE_FUNC (vt=29, vt=3, vt=3, vt=3, vt=3, vt=3, vt=3)
+Clear memid=3 inv=INVOKE_FUNC ()
