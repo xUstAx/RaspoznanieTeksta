@@ -24,18 +24,20 @@ if not defined JAVAEXE (
 )
 echo Using: "%JAVAEXE%"
 
-rem ---- build if needed ----
+rem ---- build if needed (Сборка.bat quiet: без лишней паузы) ----
 if not exist "target\classes\formulagen\Main.class" (
     echo First build...
-    call "%~dp0Build.bat"
+    call "%~dp0Сборка.bat" quiet
 )
-if not exist "target\cp.txt" call "%~dp0Build.bat"
+if not exist "target\libs" call "%~dp0Сборка.bat" quiet
 if not exist "target\classes\formulagen\Main.class" (
     echo [ERROR] Build failed - see messages above.
     pause
     exit /b 1
 )
 
-rem ---- run ----
-set /p CP=<"target\cp.txt"
-start "" "%JAVAEXE%" -cp "target\classes;%CP%" formulagen.Main
+rem ---- run without a console window (classpath короткий: wildcard по папке libs) ----
+set "JAVAW=%JAVAEXE:java.exe=javaw.exe%"
+if "%JAVAEXE%"=="java" set "JAVAW=javaw"
+if not exist "%JAVAW%" if not "%JAVAW%"=="javaw" set "JAVAW=%JAVAEXE%"
+start "" "%JAVAW%" -Xmx2g -Dfile.encoding=UTF-8 -cp "target\classes;target\libs\*" formulagen.Main

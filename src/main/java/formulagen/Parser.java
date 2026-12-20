@@ -15,7 +15,8 @@ import java.util.List;
  *   arg   := '{' row '}' | atom-simple
  *   atom  := NUM | NAME | OPER | '(' row ')' | '[' row ']'
  *          | frac{row}{row} | sqrt{row} | root{row}{row} | abs{row}
- *          | bar/vec/hat/tilde{row}
+ *          | norm/floor/ceil{row} | bar/vec/hat/tilde/dot/ddot/dddot/acute/grave/check/breve{row}
+ *          | matrix/pmatrix/bmatrix/Bmatrix/vmatrix{клетки, …; …}
  */
 final class Parser {
 
@@ -58,12 +59,17 @@ final class Parser {
 
     // --- грамматика ---
 
-    /** Разбирает последовательность до конца ввода или закрывающей скобки stop. */
+    /** Разбирает последовательность до конца ввода или закрывающей скобки stop (в клетках матрицы — ещё до запятой и точки с запятой). */
     private Ast.Row parseRow(Kind stop) {
+        return parseRow(stop, false);
+    }
+
+    private Ast.Row parseRow(Kind stop, boolean cells) {
         List<Ast> items = new ArrayList<>();
         while (true) {
             Token t = peek();
             if (t == null || t.kind() == stop) break;
+            if (cells && t.kind() == Kind.OPER && (t.text().equals(",") || t.text().equals(";"))) break;
             items.add(parseItem());
         }
         return new Ast.Row(items);
@@ -90,9 +96,9 @@ final class Parser {
         Ast node;
         if (sub == null && sup == null) {
             node = base;
-        } else if (base instanceof Ast.BigOp big && big.under() && sup == null) {
-            // lim: нижний индекс идёт ПОД знаком
-            node = new Ast.BigOp(big.unicode(), sub, null, true);
+        } else if (sup == null && underOp(base)) {
+            // lim, max, min, sup, inf: условие идёт ПОД знаком; пустое условие — его нет
+            node = new Ast.BigOp(underName(base), Ast.isBlank(sub) ? null : sub, null, true);
         } else {
             node = new Ast.Script(base, sub, sup);
         }
@@ -163,6 +169,16 @@ final class Parser {
         return new Ast.Group(open, inner, close);
     }
 
+    /** Операция с условием снизу: уже lim/max/min/sup/inf либо имя функции из того же списка, после которого стоит нижний индекс. */
+    private static boolean underOp(Ast base) {
+        return base instanceof Ast.BigOp big ? big.under()
+                : base instanceof Ast.Func f && Lexer.UNDER_OPS.contains(f.name());
+    }
+
+    private static String underName(Ast base) {
+        return base instanceof Ast.BigOp big ? big.unicode() : ((Ast.Func) base).name();
+    }
+
     /** Превращает NAME-токен в узел: конструкция, функция, большая операция или переменная. */
     private Ast nameToNode(Token t) {
         String name = t.text();
@@ -179,15 +195,27 @@ final class Parser {
                 return new Ast.Root(index, arg);
             }
             case "abs" -> {
-                Ast inner = bracedArg("abs");
-                return new Ast.Group('|', inner, '|');
+                return new Ast.Group('|', bracedArg("abs"), '|');
             }
-            case "bar", "vec", "hat", "tilde" -> {
+            case "norm" -> {
+                return new Ast.Group('\u2016', bracedArg("norm"), '\u2016');   // ‖x‖
+            }
+            case "floor" -> {
+                return new Ast.Group('\u230A', bracedArg("floor"), '\u230B');  // ⌊x⌋
+            }
+            case "ceil" -> {
+                return new Ast.Group('\u2308', bracedArg("ceil"), '\u2309');   // ⌈x⌉
+            }
+            case "bar", "vec", "hat", "tilde", "dot", "ddot", "dddot",
+                 "acute", "grave", "check", "breve" -> {
                 return new Ast.Accent(name, bracedArg(name));
             }
             case "lim" -> {
                 // lim сам разберёт нижний индекс в parseItem
                 return new Ast.BigOp("lim", null, null, true);
+            }
+            case "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix" -> {
+                return matrix(name);
             }
             default -> {
                 String sym = Lexer.BIGOPS.get(name);
@@ -216,5 +244,39 @@ final class Parser {
         Ast.Row inner = parseRow(Kind.RBRACE);
         next(); // съедаем }
         return inner;
+    }
+
+    /**
+     * Матрица: pmatrix{a, b; c, d} — запятая разделяет клетки строки,
+     * точка с запятой — строки; имя задаёт скобки.
+     */
+    private Ast.Matrix matrix(String name) {
+        char open;
+        char close;
+        switch (name) {
+            case "pmatrix" -> { open = '('; close = ')'; }
+            case "bmatrix" -> { open = '['; close = ']'; }
+            case "Bmatrix" -> { open = '{'; close = '}'; }
+            case "vmatrix" -> { open = '|'; close = '|'; }
+            default -> { open = 0; close = 0; }
+        }
+        Token t = peek();
+        if (t == null || t.kind() != Kind.LBRACE) {
+            throw new FormulaException("После «" + name + "» ожидается {…} с клетками матрицы");
+        }
+        pos++;
+        List<List<Ast>> rows = new ArrayList<>();
+        List<Ast> row = new ArrayList<>();
+        while (true) {
+            row.add(parseRow(Kind.RBRACE, true));
+            Token sep = next();
+            if (sep.kind() == Kind.RBRACE) break;
+            if (sep.text().equals(";")) {
+                rows.add(row);
+                row = new ArrayList<>();
+            }
+        }
+        rows.add(row);
+        return Ast.matrix(rows, open, close);
     }
 }

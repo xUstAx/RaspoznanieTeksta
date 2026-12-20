@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================
-rem  Build: compile + dependency classpath for Run
+rem  Build: compile + dependencies for Run (Запуск.bat)
 rem  Maven is searched in PATH, then in installed IntelliJ IDEA,
 rem  JAVA_HOME is auto-detected from .jdks / Program Files / Java
 rem ============================================================
@@ -39,13 +39,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/3] Building dependency classpath...
-call "%MVN%" -q -B dependency:build-classpath "-Dmdep.outputFile=target\cp.txt"
+echo [2/3] Copying dependencies...
+call "%MVN%" -q -B dependency:copy-dependencies "-DoutputDirectory=target\libs" "-DincludeScope=runtime"
 if errorlevel 1 (
-    echo [ERROR] Classpath generation failed.
+    echo [ERROR] Dependency copy failed.
     pause
     exit /b 1
 )
 
-echo [3/3] Done. Now run the application (Run / Zapusk.bat).
-pause
+echo [3/3] Done. Now run the application (Запуск.bat).
+if /i not "%~1"=="quiet" pause

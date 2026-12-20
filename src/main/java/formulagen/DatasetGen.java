@@ -195,12 +195,38 @@ public final class DatasetGen {
         return out;
     }
 
-    /** Разбивает описание на слова (нормализованные). */
+    /** Слово, число, знак или скобка описания (запятая между цифрами — десятичная: «3,14»). */
+    private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile(
+            "[0-9]+(?:[.,][0-9]+)?|[а-яА-ЯёЁa-zA-Z]+|<=|>="
+                    + "|[()\\[\\]{};,≤≥≠≈→±∓∞·×*=+<>∂∇∀∃∈∉⊂∪∩∅≡‖⌊⌋⌈⌉\\-–]|[α-ωΑ-Ω]");
+
+    /**
+     * Разбивает описание на слова (нормализованные). Русские слова приводятся
+     * к нижнему регистру, латинские имена остаются как написаны («Gamma»).
+     * Дефис между латинской буквой или цифрой — знак минуса: «x-b» → «x минус b».
+     */
     public static List<String> tokenize(String text) {
         List<String> out = new ArrayList<>();
-        for (String w : text.toLowerCase().replace('ё', 'е').split("[^а-яa-z0-9]+")) {
-            if (!w.isEmpty()) out.add(w);
+        String s = text.replace('ё', 'е').replace('Ё', 'Е');
+        java.util.regex.Matcher m = TOKEN.matcher(s);
+        while (m.find()) {
+            String w = m.group();
+            if (w.matches("\\d+,\\d+")) w = w.replace(',', '.'); // десятичная запятая: «3,14»
+            boolean dash = w.equals("-") || w.equals("–");
+            if (dash) {
+                boolean between = m.start() > 0 && m.end() < s.length()
+                        && isLatinDigit(s.charAt(m.start() - 1)) && isLatinDigit(s.charAt(m.end()));
+                if (between && !out.isEmpty() && out.get(out.size() - 1).matches("[a-zA-Z0-9.]+")) {
+                    out.add("минус");
+                }
+                continue;
+            }
+            out.add(w.matches(".*[а-яА-Я].*") ? w.toLowerCase() : w);
         }
         return out;
+    }
+
+    private static boolean isLatinDigit(char c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9';
     }
 }

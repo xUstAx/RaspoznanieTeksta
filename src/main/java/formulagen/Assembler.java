@@ -2,20 +2,45 @@ package formulagen;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static formulagen.RuWords.Tag.*;
 
 /**
  * Сборщик AST из размеченных слов.
  *
- * Работает по скелету конструкции: находит главную конструкцию (дробь,
- * корень, интеграл, сумма, произведение, предел, степень) и заполняет её
- * аргументы, рекурсивно собирая линейные выражения из NUM/VAR/FUNC/OP.
+ * Разбирает фразу последовательно, как речь. Конструкция (дробь, корень,
+ * интеграл, сумма, предел) забирает остаток фразы в свой аргумент, а запятая
+ * или слово «это» заканчивает аргумент и продолжает ту же строку формулы:
+ *   «корень из икс в квадрате, это разделить на икс минус два»
+ *   → (корень из икс в квадрате) / (икс − два)
+ * Круглые скобки тоже ограничивают аргумент: «(икс плюс один) в квадрате».
  */
 final class Assembler {
 
+    /** Знаки-операторы с ролью O: символ в тексте («≤») либо слово «больше»/«меньше» из словаря. */
+    private static final Set<String> SIGN_PAYLOADS = Set.of(
+            "+", "\u2212", "\u22C5", "\u00D7", "=", "<", ">", "\u2264", "\u2265", "\u2260", "\u2248",
+            "\u2192", "\u00B1", "\u2213", "\u221E", "\u2202", "\u2207", "\u2200", "\u2203",
+            "\u2208", "\u2209", "\u2282", "\u222A", "\u2229", "\u2205", "\u2261");
+
+    /** Граница фразы: заканчивает аргумент конструкции. */
+    private static final Set<String> BOUNDARIES = Set.of(",", ";", "это");
+
+    /** Знаки операций и отношений — не бывают основанием степени сами по себе. */
+    private static final Set<String> BINARY_SIGNS = Set.of(
+            "+", "\u2212", "\u22C5", "\u00D7", "=", "<", ">", "\u2264", "\u2265", "\u2260", "\u2248",
+            "\u2192", "\u00B1", "\u2213", ",");
+
+    /** Маркер акцента в тексте → вид акцента в AST. */
+    private static final Map<String, String> ACCENTS = Map.ofEntries(
+            Map.entry("черта", "bar"), Map.entry("вектор", "vec"), Map.entry("шляпка", "hat"),
+            Map.entry("тильда", "tilde"), Map.entry("точка", "dot"), Map.entry("точки", "ddot"),
+            Map.entry("штрих", "acute"), Map.entry("гравис", "grave"), Map.entry("галочка", "check"),
+            Map.entry("бревис", "breve"));
+
     private final List<RuWords.Tagged> words;
-    private int pos;
 
     private Assembler(List<RuWords.Tagged> words) {
         this.words = words;
@@ -23,15 +48,16 @@ final class Assembler {
 
     /** Главная точка входа: размеченные слова → AST. */
     static Ast.Row assemble(List<RuWords.Tagged> tagged) {
-        Assembler a = new Assembler(stripFillers(tagged));
-        if (a.words.isEmpty()) {
+        List<RuWords.Tagged> ws = stripFillers(tagged);
+        if (ws.isEmpty()) {
             throw new FormulaException("Описание пустое: нет узнаваемых слов");
         }
-        Ast node = a.parseConstructOrExpr(0, a.words.size());
-        return wrap(node);
+        Ast node = new Assembler(ws).range(0, ws.size());
+        if (node instanceof Ast.Row r) return r;
+        return new Ast.Row(List.of(node));
     }
 
-    /** Убирает служебные слова-заполнители (O без смысла), оставляя маркеры («числитель», «из», «в», «по»). */
+    /** Убирает слова-заполнители (O без смысла), оставляя маркеры («числитель», «из», «в», «по»). */
     private static List<RuWords.Tagged> stripFillers(List<RuWords.Tagged> in) {
         List<RuWords.Tagged> out = new ArrayList<>();
         for (RuWords.Tagged t : in) {
@@ -40,324 +66,661 @@ final class Assembler {
         return out;
     }
 
-    private static Ast.Row wrap(Ast node) {
-        if (node instanceof Ast.Row r) return r;
-        return new Ast.Row(java.util.List.of(node));
+    // --- последовательности ---
+
+    /** Элементы одной строки формулы, накапливаемые по ходу фразы (в том числе через запятую). */
+    private static final class Items {
+        final List<Ast> items = new ArrayList<>();
+        /** Позиции границ фразы (запятая, «это»): аргумент конструкции не заходит за них. */
+        private final List<Integer> boundaries = new ArrayList<>();
+
+        void bounded() {
+            boundaries.add(items.size());
+        }
+
+        /** Где начинается последнее выражение: после последней границы фразы. */
+        int floor() {
+            return boundaries.isEmpty() ? 0 : boundaries.get(boundaries.size() - 1);
+        }
     }
 
-    // --- разбор ---
+    /** Часть фразы — аргумент конструкции: элементы до конца диапазона или до границы фразы. */
+    private record Part(Ast node, int end) {}
 
-    /** Разбирает диапазон [from, to): конструкция или линейное выражение. */
-    private Ast parseConstructOrExpr(int from, int to) {
-        // ищем главную конструкцию в диапазоне
-        for (int i = from; i < to; i++) {
-            RuWords.Tagged t = words.get(i);
-            switch (t.tag()) {
-                case FRAC -> {
-                    return parseFrac(i, from, to);
-                }
-                case SQRT, ROOT -> {
-                    return parseSqrt(i, from, to);
-                }
-                case INT -> {
-                    return parseInt(i, from, to);
-                }
-                case SUM, PROD -> {
-                    return parseSumProd(i, from, to);
-                }
-                case LIM -> {
-                    return parseLim(i, from, to);
-                }
-                case POW -> {
-                    return parsePow(i, from, to);
-                }
-                case DIV -> {
-                    // «A делить B» — тоже дробь
-                    return parseFrac(i, from, to);
-                }
-                default -> { /* ищем дальше */ }
+    /** Аргумент после ключевого слова: узел и позиция после него. */
+    private record Unit(Ast node, int next) {}
+
+    /** Последовательность [from, to): несколько элементов — строка, один — сам узел. */
+    private Ast range(int from, int to) {
+        Items all = new Items();
+        int pos = from;
+        while (pos < to) {
+            pos = seq(all, pos, to);
+            boolean boundary = false;
+            while (pos < to && isBoundary(words.get(pos))) { // запятая, «это» — разделитель внутри строки
+                pos++;
+                boundary = true;
             }
+            if (boundary) all.bounded();
         }
-        // конструкции нет — линейное выражение
-        return parseExpr(from, to);
+        return rowOf(all.items);
     }
 
-    /** Дробь: [числитель] A знаменатель|к B, или A делить B. */
-    private Ast parseFrac(int marker, int from, int to) {
-        if (System.getProperty("debug.assembler") != null) {
-            System.out.println("parseFrac marker=" + marker + " from=" + from + " to=" + to
-                    + " words=" + words);
+    /** Аргумент конструкции: остаток фразы до конца диапазона или до границы фразы (сама граница остаётся). */
+    private Part part(int from, int to) {
+        Items part = new Items();
+        int end = seq(part, from, to);
+        return new Part(rowOf(part.items), end);
+    }
+
+    /** Элементы от from до конца диапазона или до границы фразы; возвращает позицию остановки. */
+    private int seq(Items items, int from, int to) {
+        int i = from;
+        while (i < to && !isBoundary(words.get(i))) {
+            i = item(items, i, to);
         }
-        int split = -1;
-        boolean numeratorFirst = true;
-        if (words.get(marker).tag() == DIV) {
-            // маркер — само слово «делить»: A делить B
-            split = marker;
-            numeratorFirst = false;
-        } else {
-            for (int i = marker + 1; i < to; i++) {
-                RuWords.Tagged t = words.get(i);
-                if ("знаменатель".equals(t.payload()) && t.tag() == O) {
-                    split = i;
-                    break;
+        return i;
+    }
+
+    /** Один элемент последовательности в позиции i; возвращает позицию следующего. */
+    private int item(Items items, int i, int to) {
+        RuWords.Tagged t = words.get(i);
+        if (isOpen(t)) {
+            int close = closeOf(i, to);
+            items.items.add(group(t.payload(), range(i + 1, close), words.get(close).payload()));
+            return close + 1;
+        }
+        if (isClose(t)) {
+            throw new FormulaException("Лишняя закрывающая скобка «" + t.payload() + "»");
+        }
+        switch (t.tag()) {
+            case NUM, VAR -> {
+                if (!t.payload().isEmpty()) items.items.add(nodeOf(t));
+                return i + 1;
+            }
+            case FUNC -> {
+                return func(i, to, items);
+            }
+            case ADD, SUB, MUL, EQ -> {
+                items.items.add(new Ast.Oper(t.payload()));
+                return i + 1;
+            }
+            case DIV -> {
+                return division(i, to, items);
+            }
+            case POW -> {
+                return power(i, to, items);
+            }
+            case LIM -> {
+                return lim(i, to, items);
+            }
+            case FRAC -> {
+                return frac(i, to, items);
+            }
+            case INT, SUM, PROD -> {
+                return bigOp(i, to, items);
+            }
+            case SQRT, ROOT -> {
+                return root(i, to, items);
+            }
+            case O -> {
+                if (is(t, "индекс")) return index(i, to, items);
+                if (is(t, "модуль")) return fenced(i, to, items, '|');
+                if (is(t, "норма")) return fenced(i, to, items, '\u2016');   // ‖x‖
+                if (is(t, "пол")) return fenced(i, to, items, '\u230A');     // ⌊x⌋
+                if (is(t, "потолок")) return fenced(i, to, items, '\u2308'); // ⌈x⌉
+                if (is(t, "матрица")) return matrix(i, to, items, '(', ')');
+                if (is(t, "определитель")) return matrix(i, to, items, '|', '|');
+                String accent = ACCENTS.get(t.payload());
+                if (accent != null) {
+                    // «с тремя точками» — три точки, «с точками» и «с двумя точками» — две
+                    if ("точки".equals(t.payload()) && is(wordBefore(i), "тремя")) accent = "dddot";
+                    return accent(i, accent, items);
                 }
-                // «отношение A к B» — маркер стоит между аргументами
-                if (t.tag() == TO && "к".equals(t.payload())) {
-                    split = i;
-                    numeratorFirst = false;
-                    break;
+                if (is(t, "запятая")) {
+                    items.items.add(new Ast.Oper(","));
+                    return i + 1;
                 }
+                if (SIGN_PAYLOADS.contains(t.payload())) items.items.add(new Ast.Oper(t.payload()));
+                return i + 1; // служебные слова: «от», «до», «к», «по», «на», «из», «в», «числитель» …
+            }
+            default -> {
+                return i + 1;
             }
         }
+    }
+
+    // --- конструкции ---
+
+    /** Дробь: «дробь числитель A знаменатель B» или «отношение A к B»; вложенные дроби в A пропускаются. */
+    private int frac(int marker, int to, Items items) {
+        int split = fracEnd(marker + 1, to);
         if (split < 0) {
             throw new FormulaException("В дроби не найдена граница: напишите «… числитель … знаменатель …» или «… к …»");
         }
-        int numFrom;
-        int numTo;
-        if (numeratorFirst) {
-            numFrom = marker + 1;
-            numTo = split;
-        } else {
-            numFrom = (words.get(from).tag() == FRAC) ? from + 1 : from;
-            numTo = split;
-        }
-        Ast num = parseConstructOrExpr(numFrom, numTo);
-        Ast den = parseConstructOrExpr(split + 1, to);
-        return new Ast.Frac(num, den);
+        int numFrom = marker + 1;
+        if (numFrom < split && is(words.get(numFrom), "числитель")) numFrom++;
+        Part den = part(split + 1, to);
+        items.items.add(new Ast.Frac(range(numFrom, split), den.node()));
+        return den.end();
     }
 
-    /** Корень: [степени N] из A (для ROOT), «из A» (для SQRT). */
-    private Ast parseSqrt(int marker, int from, int to) {
+    /** «A делить [на] B»: A — уже набранные элементы строки, B — остаток фразы. */
+    private int division(int marker, int to, Items items) {
+        if (items.items.isEmpty()) {
+            throw new FormulaException("Перед «делить» нет выражения");
+        }
+        Ast num = rowOf(new ArrayList<>(items.items));
+        Part den = part(afterDivider(marker + 1, to), to);
+        items.items.clear();
+        items.boundaries.clear();
+        items.items.add(new Ast.Frac(num, den.node()));
+        return den.end();
+    }
+
+    /** Корень: «корень из A», «корень степени N из A», «корень третьей степени из A». */
+    private int root(int marker, int to, Items items) {
+        int iz = rootEnd(marker + 1, to);
+        int before = iz >= 0 ? iz : to;
         Ast index = null;
-        int argFrom = marker + 1;
-        // корень степени N из A: маркер степени (POW), затем число, затем «из»
-        for (int i = marker + 1; i < to; i++) {
-            RuWords.Tagged t = words.get(i);
-            if (t.tag() == POW && i + 1 < to && words.get(i + 1).tag() == NUM) {
-                index = new Ast.Num(words.get(i + 1).payload());
-                argFrom = i + 2;
-                break;
+        for (int i = marker + 1; i < before; i++) {
+            if (!isDegreeWord(words.get(i))) continue;
+            if (i + 1 < before && (isAtom(words.get(i + 1)) || isOpen(words.get(i + 1)))) {
+                index = unit(i + 1, to, "После «степени» ожидается число, переменная или (…)").node();
+            } else if (i > marker + 1 && isAtom(words.get(i - 1))) {
+                index = nodeOf(words.get(i - 1)); // «третьей степени», «эн степени»
             }
-            if ("из".equals(t.payload())) {
-                argFrom = i + 1;
-                break;
-            }
+            break;
         }
-        Ast arg = parseConstructOrExpr(argFrom, to);
-        if (index != null) return new Ast.Root(index, arg);
-        return new Ast.Sqrt(arg);
+        Part arg = part(iz >= 0 ? iz + 1 : marker + 1, to);
+        items.items.add(index == null ? new Ast.Sqrt(arg.node()) : new Ast.Root(index, arg.node()));
+        return arg.end();
     }
 
-    /** Интеграл: [от A до B] [от|по] подынтегральное. */
-    private Ast parseInt(int marker, int from, int to) {
-        Ast sub = null;
-        Ast sup = null;
-        int argFrom = marker + 1;
-        for (int i = marker + 1; i < to; i++) {
-            RuWords.Tagged t = words.get(i);
-            if (t.tag() == FROM && i + 1 < to) {
-                RuWords.Tagged v = words.get(i + 1);
-                if (v.tag() == NUM || v.tag() == VAR) {
-                    sub = nodeOf(v);
-                    // ищем «до»
-                    for (int j = i + 2; j < to; j++) {
-                        if (words.get(j).tag() == TO) {
-                            if (j + 1 < to && (words.get(j + 1).tag() == NUM || words.get(j + 1).tag() == VAR)) {
-                                sup = nodeOf(words.get(j + 1));
-                                argFrom = j + 2;
-                            }
-                            break;
-                        }
-                    }
-                    break;
-                }
-            }
-            if ("из".equals(t.payload()) || "по".equals(t.payload())) {
-                argFrom = i + 1;
-                break;
-            }
-        }
-        Ast arg = parseConstructOrExpr(argFrom, to);
-        Ast sign = "двойной".equals(words.get(marker).payload())
-                ? new Ast.BigOp("\u222C", null, null, false)
-                : new Ast.BigOp("\u222B", null, null, false);
-        Ast script = new Ast.Script(sign, sub, sup);
-        // подынтегральное выражение идёт рядом со знаком: ∫₀¹ x² dx
-        if (arg instanceof Ast.Row r) {
-            java.util.List<Ast> items = new java.util.ArrayList<>();
-            items.add(script);
-            items.addAll(r.items());
-            return new Ast.Row(items);
-        }
-        return new Ast.Row(java.util.List.of(script, arg));
-    }
-
-    /** Сумма/произведение: по V от A до B [от] аргумент. */
-    private Ast parseSumProd(int marker, int from, int to) {
+    /** Интеграл, сумма, произведение: «[по V] от A до B выражение» — выражение забирает остаток фразы. */
+    private int bigOp(int marker, int to, Items items) {
+        RuWords.Tagged m = words.get(marker);
+        boolean integral = m.tag() == INT;
+        String sign = bigOpSign(marker);
+        int i = marker + 1;
         Ast var = null;
+        if (!integral && i + 1 < to && is(words.get(i), "по")
+                && words.get(i + 1).tag() == VAR && !words.get(i + 1).payload().isEmpty()) {
+            var = nodeOf(words.get(i + 1));
+            i += 2;
+        }
         Ast sub = null;
         Ast sup = null;
-        int argFrom = marker + 1;
-        for (int i = marker + 1; i < to; i++) {
-            RuWords.Tagged t = words.get(i);
-            if (t.tag() == VAR && var == null && "по".equals(payloadBefore(i))) {
-                var = nodeOf(t);
-                argFrom = i + 1;
-                continue;
-            }
-            if (t.tag() == FROM) {
-                boolean hasNext = i + 1 < to
-                        && (words.get(i + 1).tag() == NUM || words.get(i + 1).tag() == VAR);
-                if (hasNext && sub == null) {
-                    sub = nodeOf(words.get(i + 1));
-                    argFrom = i + 2;
-                    continue;
-                }
-                // второй «от» или «от» без числа — начало подынтегрального выражения
-                argFrom = i + 1;
-                break;
-            }
-            if (t.tag() == TO && sup == null && i + 1 < to
-                    && (words.get(i + 1).tag() == NUM || words.get(i + 1).tag() == VAR)) {
-                sup = nodeOf(words.get(i + 1));
-                argFrom = i + 2;
-                continue;
-            }
-            if ("из".equals(t.payload())) {
-                argFrom = i + 1;
-                break;
+        if (i < to && words.get(i).tag() == FROM && i + 1 < to && isLimitStart(words.get(i + 1))) {
+            Unit low = unit(i + 1, to, "После «от» ожидается число, переменная или (…)");
+            int after = low.next();
+            if (after < to && words.get(after).tag() == TO && after + 1 < to && isLimitStart(words.get(after + 1))) {
+                Unit up = unit(after + 1, to, "После «до» ожидается число, переменная или (…)");
+                sub = low.node();
+                sup = up.node();
+                i = up.next();
+            } else if (after < to && words.get(after).tag() == FROM) {
+                sub = low.node(); // «интеграл от C от F ds» — только нижний предел
+                i = after;
             }
         }
-        Ast arg = parseConstructOrExpr(argFrom, to);
-        String sign = words.get(marker).tag() == SUM ? "\u2211" : "\u220F";
-        Ast big = new Ast.BigOp(sign, null, null, false);
-        Ast script;
-        if (var != null && sub != null) {
-            // нижний предел: V = A
-            Ast.Row low = new Ast.Row(java.util.List.of(var, new Ast.Oper("="), sub));
-            script = new Ast.Script(big, low, sup);
+        if (sub == null && sup == null && i < to && words.get(i).tag() == FROM) i++; // одиночное «от» — начало выражения
+        Part body = part(i, to);
+        // нижний предел суммы: «по эн от один» → n = 1
+        if (var != null && sub != null) sub = new Ast.Row(new ArrayList<>(List.of(var, new Ast.Oper("="), sub)));
+        // пустой нижний предел при непустом верхнем — «от () до единицы» — значит, что его нет
+        if (sub instanceof Ast.Row r && r.items().isEmpty() && !(sup instanceof Ast.Row u && u.items().isEmpty())) {
+            sub = null;
+        }
+        Ast head = sub == null && sup == null
+                ? new Ast.BigOp(sign, null, null, false)
+                : new Ast.Script(new Ast.BigOp(sign, null, null, false), sub, sup);
+        items.items.add(concat(head, body.node()));
+        return body.end();
+    }
+
+    /**
+     * Знак большого оператора: вид интеграла задаёт слово перед ним («двойной»,
+     * «тройной», «криволинейный», «поверхностный», «объемный»); у суммы и
+     * произведения знак может лежать в самом слове («копроизведение», «объединение»).
+     */
+    private String bigOpSign(int marker) {
+        RuWords.Tagged m = words.get(marker);
+        if (m.tag() == INT) {
+            RuWords.Tagged before = wordBefore(marker);
+            if (is(before, "двойной")) return "\u222C";
+            if (is(before, "тройной")) return "\u222D";
+            if (is(before, "криволинейный")) return "\u222E";
+            if (is(before, "поверхностный")) return "\u222F";
+            if (is(before, "объемный")) return "\u2230";
+            return "\u222B";
+        }
+        if (!m.payload().isEmpty()) return m.payload();
+        return m.tag() == SUM ? "\u2211" : "\u220F";
+    }
+
+    /**
+     * Операция с условием снизу: «предел A при икс стремится к нулю»,
+     * «максимум A при икс больше нуля». Условие — либо «V стремится к X»,
+     * либо любая запись до конца фразы. Без «при» — просто знак lim.
+     */
+    private int lim(int marker, int to, Items items) {
+        RuWords.Tagged m = words.get(marker);
+        String name = m.payload().isEmpty() ? "lim" : m.payload();
+        int condAt = limEnd(marker + 1, to);
+        if (condAt < 0) {
+            items.items.add(new Ast.BigOp(name, null, null, true));
+            return marker + 1;
+        }
+        Ast arg = range(marker + 1, condAt);
+        int i = condAt + 1;
+        Ast cond;
+        int next;
+        if (tendsTo(i, to)) {
+            Ast v = nodeOf(words.get(i));
+            i++;
+            while (i < to && words.get(i).tag() == TO && !"к".equals(words.get(i).payload())) i++; // «стремится»
+            i++; // «к»
+            Unit u = unit(i, to, "После «стремится к» ожидается число, переменная или (…)");
+            cond = new Ast.Row(new ArrayList<>(List.of(v, new Ast.Oper("\u2192"), u.node())));
+            next = u.next();
         } else {
-            script = new Ast.Script(big, sub, sup);
+            int stop = boundaryAt(i, to); // условие — до границы фразы, хвост продолжит строку
+            cond = range(i, stop);
+            next = stop;
         }
-        if (arg instanceof Ast.Row r) {
-            java.util.List<Ast> items = new java.util.ArrayList<>();
-            items.add(script);
-            items.addAll(r.items());
-            return new Ast.Row(items);
-        }
-        return new Ast.Row(java.util.List.of(script, arg));
+        items.items.add(concat(new Ast.BigOp(name, cond, null, true), arg));
+        return next;
     }
 
-    private String payloadBefore(int i) {
-        return i > 0 ? words.get(i - 1).payload() : "";
+    /** Начинается ли фраза с «переменная стремится к …». */
+    private boolean tendsTo(int i, int to) {
+        if (i >= to || words.get(i).tag() != VAR || words.get(i).payload().isEmpty()) return false;
+        int j = i + 1;
+        while (j < to && words.get(j).tag() == TO && !"к".equals(words.get(j).payload())) j++;
+        return j < to && words.get(j).tag() == TO && "к".equals(words.get(j).payload());
     }
 
-    /** Предел: [при V стремится к A] аргумент. */
-    private Ast parseLim(int marker, int from, int to) {
-        if (System.getProperty("debug.assembler") != null) {
-            System.out.println("parseLim marker=" + marker + " from=" + from + " to=" + to);
-            for (int i = 0; i < words.size(); i++) {
-                System.out.println("   [" + i + "] " + words.get(i));
-            }
-        }
-        // ищем «при» (FROM с payload «при»): всё до него — аргумент, после — условие
-        int condAt = -1;
-        for (int i = marker + 1; i < to; i++) {
-            RuWords.Tagged t = words.get(i);
-            if (t.tag() == FROM && "при".equals(t.payload())) {
-                condAt = i;
-                break;
-            }
-        }
-        if (condAt >= 0) {
-            Ast arg = parseConstructOrExpr(marker + 1, condAt);
-            // условие: VAR стремится к NUM
-            RuWords.Tagged varT = null;
-            RuWords.Tagged to2 = null;
-            for (int i = condAt + 1; i < to; i++) {
-                RuWords.Tagged t = words.get(i);
-                if (t.tag() == VAR && varT == null) varT = t;
-                if ((t.tag() == NUM || t.tag() == VAR) && t != varT && to2 == null) to2 = t;
-            }
-            if (varT != null && to2 != null) {
-                Ast.Row cond = new Ast.Row(java.util.List.of(
-                        nodeOf(varT), new Ast.Oper("\u2192"), nodeOf(to2)));
-                return new Ast.BigOp("lim", cond, null, true);
-            }
-            throw new FormulaException("В пределе не найдено условие: напишите «… при икс стремится к нулю»");
-        }
-        // иначе: условие после аргумента не найдено — весь хвост аргумент
-        Ast arg = parseConstructOrExpr(marker + 1, to);
-        return new Ast.BigOp("lim", null, null, true);
-    }
-
-    /** Степень: A в квадрате | в кубе | в степени N. */
-    private Ast parsePow(int marker, int from, int to) {
-        // A — всё до маркера степени (без «в»)
-        int argTo = marker;
-        if (argTo > from && "в".equals(words.get(argTo - 1).payload())) argTo--;
-        Ast base = parseConstructOrExpr(from, argTo);
-        RuWords.Tagged powWord = words.get(marker);
-        Ast sup;
-        if (!powWord.payload().isEmpty()) {
-            sup = new Ast.Num(powWord.payload());
+    /**
+     * Выражение в паре одинаковых ограничителей: «модуль (A)», «модуль A»,
+     * «норма (A)», «пол (A)», «потолок (A)».
+     */
+    private int fenced(int marker, int to, Items items, char open) {
+        int next = marker + 1;
+        Ast inner;
+        if (next < to && isOpen(words.get(next)) && "(".equals(words.get(next).payload())) {
+            int close = closeOf(next, to);
+            inner = range(next + 1, close);
+            next = close + 1;
         } else {
-            // «в степени N»: следующий элемент — число или переменная
-            if (marker + 1 < to && (words.get(marker + 1).tag() == NUM || words.get(marker + 1).tag() == VAR)) {
-                sup = nodeOf(words.get(marker + 1));
-            } else {
-                throw new FormulaException("После «степени» не найдено число");
-            }
+            Part rest = part(next, to);
+            inner = rest.node();
+            next = rest.end();
         }
-        return new Ast.Script(base, null, sup);
+        items.items.add(new Ast.Group(open, inner, fenceClose(open)));
+        return next;
     }
 
-    /** Линейное выражение из NUM/VAR/FUNC/OP в диапазоне [from, to). */
-    private Ast parseExpr(int from, int to) {
-        List<Ast> items = new ArrayList<>();
+    /** Парный ограничитель: ⌊ → ⌋, ⌈ → ⌉; черта и двойная черта закрывают сами себя. */
+    private static char fenceClose(char open) {
+        return switch (open) {
+            case '\u230A' -> '\u230B';
+            case '\u2308' -> '\u2309';
+            default -> open;
+        };
+    }
+
+    /** Есть ли между позициями from и to запятая или точка с запятой на верхнем уровне скобок. */
+    private boolean separators(int from, int to) {
+        int depth = 0;
+        for (int k = from; k < to; k++) {
+            RuWords.Tagged t = words.get(k);
+            if (isOpen(t)) depth++;
+            else if (isClose(t)) depth--;
+            else if (depth == 0 && (is(t, ",") || is(t, ";"))) return true;
+        }
+        return false;
+    }
+
+    /** Первая граница фразы (запятая, «это») на верхнем уровне скобок в [from, to) — или to. */
+    private int boundaryAt(int from, int to) {
+        int depth = 0;
         for (int i = from; i < to; i++) {
             RuWords.Tagged t = words.get(i);
-            switch (t.tag()) {
-                case NUM, VAR -> items.add(nodeOf(t));
-                case FUNC -> {
-                    items.add(nodeOf(t));
-                    // «синус от икс» — применяем функцию к следующему за «от» элементу
-                    if (i + 2 < to && words.get(i + 1).tag() == FROM
-                            && (words.get(i + 2).tag() == NUM || words.get(i + 2).tag() == VAR)) {
-                        items.add(new Ast.Group('(', nodeOf(words.get(i + 2)), ')'));
-                        i += 2;
-                    }
+            if (isOpen(t)) depth++;
+            else if (isClose(t)) depth--;
+            else if (depth == 0 && isBoundary(t)) return i;
+        }
+        return to;
+    }
+
+    /**
+     * Матрица: «матрица (а, бэ; це, дэ)», «определитель (…)», «матрица […]»,
+     * «матрица без скобок …» — запятая разделяет клетки строки, точка с
+     * запятой — строки. Без скобок клетки идут до конца фразы.
+     */
+    private int matrix(int marker, int to, Items items, char defaultOpen, char defaultClose) {
+        int i = marker + 1;
+        char open = defaultOpen;
+        char close = defaultClose;
+        boolean plain = i + 1 < to && is(words.get(i), "без") && is(words.get(i + 1), "скобок"); // «без скобок»
+        if (plain) {
+            open = 0;
+            close = 0;
+            i += 2;
+        }
+        int end = to;
+        boolean braced = false;
+        if (!plain && i < to && isOpen(words.get(i))) {
+            char next = words.get(i).payload().charAt(0);
+            int closeAt = closeOf(i, to);
+            // скобки после «матрица» — всегда контейнер клеток; после «определитель» круглые скобки —
+            // контейнер, только если в них лежат клетки через запятую, иначе это скобки первой клетки
+            boolean container = defaultOpen != '|' || next != '(' || separators(i + 1, closeAt);
+            if (container) {
+                if (defaultOpen != '|' || next != '(') {
+                    open = next;
+                    close = next == '(' ? ')' : next == '[' ? ']' : '}';
                 }
-                case ADD, SUB, MUL, EQ -> items.add(new Ast.Oper(t.payload()));
-                case POW -> {
-                    // степень внутри линейного выражения: применяем к предыдущему
-                    if (!items.isEmpty()) {
-                        Ast base = items.remove(items.size() - 1);
-                        Ast sup;
-                        if (!t.payload().isEmpty()) {
-                            sup = new Ast.Num(t.payload());
-                        } else if (i + 1 < to && (words.get(i + 1).tag() == NUM || words.get(i + 1).tag() == VAR)) {
-                            sup = nodeOf(words.get(++i));
-                        } else {
-                            throw new FormulaException("После «в степени» не найдено число");
-                        }
-                        items.add(new Ast.Script(base, null, sup));
-                    }
-                }
-                case FROM, TO -> {
-                    // маркер предела: в начале фрагмента пропускаем, в середине — конец выражения
-                    if (!items.isEmpty()) {
-                        i = to;
-                    }
-                }
-                default -> { /* пропуск */ }
+                end = closeAt;
+                i++;
+                braced = true;
             }
         }
-        if (items.isEmpty()) {
-            throw new FormulaException("Пустой фрагмент описания (нет чисел, переменных или конструкций)");
+        List<List<Ast>> rows = new ArrayList<>();
+        List<Ast> row = new ArrayList<>();
+        int from = i;
+        int depth = 0;
+        for (int k = i; k < end; k++) {
+            RuWords.Tagged t = words.get(k);
+            if (isOpen(t)) {
+                depth++;
+            } else if (isClose(t)) {
+                depth--;
+            } else if (depth == 0 && (is(t, ",") || is(t, ";"))) {
+                row.add(range(from, k));
+                if (is(t, ";")) {
+                    rows.add(row);
+                    row = new ArrayList<>();
+                }
+                from = k + 1;
+            }
         }
+        row.add(range(from, end));
+        rows.add(row);
+        items.items.add(Ast.matrix(rows, open, close));
+        return braced ? end + 1 : end;
+    }
+
+    /** Функция: «синус от икс», «синус от (икс плюс один)», «синус (икс)» — имя и аргумент в скобках. */
+    private int func(int marker, int to, Items items) {
+        items.items.add(new Ast.Func(words.get(marker).payload()));
+        int j = marker + 1;
+        boolean of = false;
+        if (j < to && words.get(j).tag() == FROM) { // «синус от …»
+            j++;
+            of = true;
+        }
+        if (j < to && isOpen(words.get(j)) && "(".equals(words.get(j).payload())) {
+            int close = closeOf(j, to);
+            items.items.add(new Ast.Group('(', range(j + 1, close), ')'));
+            return close + 1;
+        }
+        if (of && j < to && isAtom(words.get(j))) {
+            items.items.add(new Ast.Group('(', nodeOf(words.get(j)), ')'));
+            return j + 1;
+        }
+        return marker + 1;
+    }
+
+    /** Степень: «… в квадрате», «… в кубе», «… в третьей степени», «… в степени N» или «… в степени (…)». */
+    private int power(int marker, int to, Items items) {
+        RuWords.Tagged t = words.get(marker);
+        Ast sup;
+        int next = marker + 1;
+        if (!t.payload().isEmpty()) {
+            sup = new Ast.Num(t.payload());
+            if (next < to && isDegreeWord(words.get(next))) next++; // «в третьей степени»
+        } else {
+            Unit u = unit(next, to, "После «в степени» ожидается число, переменная или (…)");
+            sup = u.node();
+            next = u.next();
+        }
+        items.items.add(script(base(takeBase(items, "Перед степенью нет выражения: напишите «икс в квадрате»")), null, sup));
+        return next;
+    }
+
+    /** Нижний индекс: «икс с индексом один». */
+    private int index(int marker, int to, Items items) {
+        Unit u = unit(marker + 1, to, "После «индекс» ожидается число, переменная или (…)");
+        items.items.add(script(last(items, "Перед «индексом» нет выражения"), u.node(), null));
+        return u.next();
+    }
+
+    /** Акцент: «икс с чертой», «(икс плюс один) с вектором» — относится к последнему элементу. */
+    private int accent(int marker, String kind, Items items) {
+        Ast arg = last(items, "Перед «с чертой» нет выражения");
+        // скобки перед акцентом только группируют: черта идёт над их содержимым
+        if (arg instanceof Ast.Group g && g.open() == '(' && g.inner() instanceof Ast.Row r) arg = r;
+        items.items.add(new Ast.Accent(kind, arg));
+        return marker + 1;
+    }
+
+    // --- степени и скобки ---
+
+    /** Основание степени из взятых элементов: одно — как есть, несколько — в скобках («икс плюс один в квадрате»). */
+    private static Ast base(List<Ast> taken) {
+        if (taken.size() == 1) return taken.get(0);
+        return new Ast.Group('(', new Ast.Row(taken), ')');
+    }
+
+    /**
+     * Последнее выражение перед маркером степени — его основание. Выражение со
+     * знаками берётся целиком («икс плюс один в квадрате» → икс плюс один), а
+     * произведение «два икс» — только последний сомножитель (→ два·икс²).
+     * Граница фразы («икс плюс, игрек в квадрате») останавливает основание.
+     * Возвращает взятые элементы и убирает их из последовательности.
+     */
+    private static List<Ast> takeBase(Items items, String error) {
+        List<Ast> list = items.items;
+        if (list.isEmpty() || items.floor() >= list.size()) throw new FormulaException(error);
+        int end = list.size();
+        int start = end;
+        while (start > 0 && isPlain(list.get(start - 1))) start--;
+        start = Math.max(start, items.floor());
+        if (start == end) start = end - 1; // перед маркером готовая конструкция: «(икс плюс один) в квадрате»
+        // знаки по краям в основание не входят: унарный минус остаётся снаружи, знак перед степенью — ошибка
+        while (start < end - 1 && list.get(start) instanceof Ast.Oper) start++;
+        while (end > start + 1 && list.get(end - 1) instanceof Ast.Oper) end--;
+        if (end - start == 1 && isBinary(list.get(start))) throw new FormulaException(error);
+        boolean product = list.subList(start, end).stream().noneMatch(a -> a instanceof Ast.Oper);
+        if (product && end - start > 1) start = end - 1; // «два икс» — только икс
+        List<Ast> taken = new ArrayList<>(list.subList(start, end));
+        list.subList(start, end).clear();
+        return taken;
+    }
+
+    /** Знак, который не бывает сам по себе: «плюс в квадрате» — ошибка (а «бесконечность в квадрате» — нет). */
+    private static boolean isBinary(Ast node) {
+        return node instanceof Ast.Oper op && BINARY_SIGNS.contains(op.unicode());
+    }
+
+    /** Индексы сливаются: «икс с индексом один в степени два» — один узел, а не два вложенных. */
+    private static Ast script(Ast base, Ast sub, Ast sup) {
+        if (base instanceof Ast.Script s) {
+            if (s.sub() == null && s.sup() != null && sub != null && sup == null) {
+                return new Ast.Script(s.base(), sub, s.sup());
+            }
+            if (s.sup() == null && s.sub() != null && sup != null && sub == null) {
+                return new Ast.Script(s.base(), s.sub(), sup);
+            }
+        }
+        return new Ast.Script(base, sub, sup);
+    }
+
+    /**
+     * Скобочная группа. Круглые скобки вокруг одной конструкции — только ограничители: «(корень из икс)» → корень из икс.
+     * Скобки в скобках остаются двумя: «((икс плюс один))» → ((x + 1)).
+     */
+    private static Ast group(String open, Ast inner, String close) {
+        boolean nested = inner instanceof Ast.Group g && g.open() == '(';
+        boolean service = "(".equals(open) && !nested && !(inner instanceof Ast.Row) && !SynGen.isLeaf(inner);
+        return service ? inner : new Ast.Group(open.charAt(0), inner, close.charAt(0));
+    }
+
+    // --- вспомогательные ---
+
+    /** Позиция «из» после «корень» в текущей фразе (до запятой), на верхнем уровне скобок. */
+    private int rootEnd(int from, int to) {
+        int depth = 0;
+        for (int i = from; i < to; i++) {
+            RuWords.Tagged t = words.get(i);
+            if (isOpen(t)) depth++;
+            else if (isClose(t)) depth--;
+            else if (depth > 0) continue;
+            else if (is(t, "из")) return i;
+            else if (isBoundary(t)) return -1;
+        }
+        return -1;
+    }
+
+    /** Позиция «знаменатель» или «к», закрывающих дробь, в текущей фразе; вложенные дроби пропускаются. */
+    private int fracEnd(int from, int to) {
+        int depth = 0;
+        int nested = 0;
+        for (int i = from; i < to; i++) {
+            RuWords.Tagged t = words.get(i);
+            if (isOpen(t)) depth++;
+            else if (isClose(t)) depth--;
+            else if (depth > 0 || isBoundary(t)) continue;
+            else if (t.tag() == FRAC) nested++;
+            else if (isFracSplitter(i)) {
+                if (nested == 0) return i;
+                nested--;
+            }
+        }
+        return -1;
+    }
+
+    /** «знаменатель» либо «к», но не из условия предела («стремится к»). */
+    private boolean isFracSplitter(int i) {
+        RuWords.Tagged t = words.get(i);
+        if (is(t, "знаменатель")) return true;
+        return t.tag() == TO && "к".equals(t.payload()) && (i == 0 || words.get(i - 1).tag() != TO);
+    }
+
+    /** Позиция «при», закрывающего предел, в текущей фразе; вложенные пределы пропускаются. */
+    private int limEnd(int from, int to) {
+        int depth = 0;
+        int nested = 0;
+        for (int i = from; i < to; i++) {
+            RuWords.Tagged t = words.get(i);
+            if (isOpen(t)) depth++;
+            else if (isClose(t)) depth--;
+            else if (depth > 0 || isBoundary(t)) continue;
+            else if (t.tag() == LIM) nested++;
+            else if (t.tag() == FROM && "при".equals(t.payload())) {
+                if (nested == 0) return i;
+                nested--;
+            }
+        }
+        return -1;
+    }
+
+    /** Позиция закрывающей скобки для открывающей в позиции open. */
+    private int closeOf(int open, int to) {
+        int depth = 0;
+        for (int i = open; i < to; i++) {
+            RuWords.Tagged t = words.get(i);
+            if (isOpen(t)) depth++;
+            else if (isClose(t) && --depth == 0) return i;
+        }
+        throw new FormulaException("Не закрыта скобка «" + words.get(open).payload() + "»");
+    }
+
+    /** Аргумент после ключевого слова: число, переменная или (…) — скобки здесь только ограничивают. */
+    private Unit unit(int from, int to, String error) {
+        if (from < to) {
+            RuWords.Tagged t = words.get(from);
+            if (isOpen(t) && "(".equals(t.payload())) {
+                int close = closeOf(from, to);
+                return new Unit(range(from + 1, close), close + 1);
+            }
+            if (isAtom(t)) return new Unit(nodeOf(t), from + 1);
+        }
+        throw new FormulaException(error);
+    }
+
+    /** Пропускает «на» после «делить»/«разделить». */
+    private int afterDivider(int i, int to) {
+        return i < to && is(words.get(i), "на") ? i + 1 : i;
+    }
+
+    /** Последний элемент последовательности (забирается как основание или аргумент). */
+    private static Ast last(Items items, String error) {
+        if (items.items.isEmpty() || items.floor() >= items.items.size()) throw new FormulaException(error);
+        return items.items.remove(items.items.size() - 1);
+    }
+
+    private static Ast rowOf(List<Ast> items) {
         if (items.size() == 1) return items.get(0);
+        return new Ast.Row(new ArrayList<>(items));
+    }
+
+    /** Знак большого оператора и его выражение — одна строка: ∫₀¹ x². */
+    private static Ast concat(Ast head, Ast tail) {
+        if (!(tail instanceof Ast.Row r)) return new Ast.Row(new ArrayList<>(List.of(head, tail)));
+        if (r.items().isEmpty()) return head;
+        List<Ast> items = new ArrayList<>();
+        items.add(head);
+        items.addAll(r.items());
         return new Ast.Row(items);
+    }
+
+    private static boolean is(RuWords.Tagged t, String payload) {
+        return t.tag() == O && t.payload().equals(payload);
+    }
+
+    private static boolean isOpen(RuWords.Tagged t) {
+        return is(t, "(") || is(t, "[") || is(t, "{")
+                || is(t, "\u2016") || is(t, "\u230A") || is(t, "\u2308"); // ‖ ⌊ ⌈
+    }
+
+    private static boolean isClose(RuWords.Tagged t) {
+        return is(t, ")") || is(t, "]") || is(t, "}")
+                || is(t, "\u2016") || is(t, "\u230B") || is(t, "\u2309"); // ‖ ⌋ ⌉
+    }
+
+    private static boolean isBoundary(RuWords.Tagged t) {
+        return t.tag() == O && BOUNDARIES.contains(t.payload());
+    }
+
+    /** С чего может начинаться предел: число, переменная или скобка (функция — нет: «интеграл от синус от икс»). */
+    private static boolean isLimitStart(RuWords.Tagged t) {
+        boolean value = (t.tag() == NUM || t.tag() == VAR) && !t.payload().isEmpty();
+        return value || isOpen(t) && "(".equals(t.payload());
+    }
+
+    /** Число, переменная, функция либо числительное («в третьей степени»). */
+    private static boolean isAtom(RuWords.Tagged t) {
+        return switch (t.tag()) {
+            case NUM, VAR, FUNC, POW -> !t.payload().isEmpty();
+            default -> false;
+        };
+    }
+
+    /** «степени», «степень» — после них идёт показатель. */
+    private static boolean isDegreeWord(RuWords.Tagged t) {
+        return t.tag() == POW && t.payload().isEmpty();
+    }
+
+    private static boolean isPlain(Ast node) {
+        return node instanceof Ast.Num || node instanceof Ast.Ident
+                || node instanceof Ast.Func || node instanceof Ast.Oper;
+    }
+
+    private RuWords.Tagged wordBefore(int i) {
+        return i > 0 ? words.get(i - 1) : new RuWords.Tagged("", O, "");
     }
 
     private static Ast nodeOf(RuWords.Tagged t) {
@@ -365,9 +728,17 @@ final class Assembler {
             case NUM -> "infty".equals(t.payload())
                     ? new Ast.Oper("\u221E")  // ∞ — не число, а символ
                     : new Ast.Num(t.payload());
-            case VAR -> new Ast.Ident(t.payload(), t.payload());
+            case VAR -> identOf(t.payload());
             case FUNC -> new Ast.Func(t.payload());
+            case POW -> new Ast.Num(t.payload());
             default -> throw new IllegalStateException("nodeOf: " + t);
         };
+    }
+
+    /** Переменная: латинская буква, греческая по имени («Gamma») или по начертанию («α» → alpha). */
+    private static Ast identOf(String payload) {
+        String greek = Lexer.GREEK.get(payload);
+        if (greek != null) return new Ast.Ident(payload, greek);
+        return new Ast.Ident(DictTagger.greekName(payload), payload);
     }
 }

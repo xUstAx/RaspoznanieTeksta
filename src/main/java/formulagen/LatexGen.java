@@ -38,18 +38,34 @@ public final class LatexGen {
             Map.entry("\u2205", "\\emptyset"),    // ∅
             Map.entry("\u221E", "\\infty"));      // ∞
 
-    /** Большой оператор: знак из AST → команда LaTeX. */
-    private static final Map<String, String> BIG_OPS = Map.of(
-            "\u222B", "\\int",     // ∫
-            "\u222C", "\\iint",    // ∬
-            "\u222E", "\\oint",    // ∮
-            "\u2211", "\\sum",     // ∑
-            "\u220F", "\\prod");   // ∏
+    /** Большой оператор: знак из AST → команда LaTeX (с \nolimits — пределы сбоку, как в формуле для Word). */
+    private static final Map<String, String> BIG_OPS = Map.ofEntries(
+            Map.entry("\u222B", "\\int\\nolimits"),      // ∫
+            Map.entry("\u222C", "\\iint\\nolimits"),     // ∬
+            Map.entry("\u222D", "\\iiint\\nolimits"),    // ∭
+            Map.entry("\u222E", "\\oint\\nolimits"),     // ∮
+            Map.entry("\u222F", "\\text{\u222F}"),       // ∯ (своей команды нет — символ текстовым шрифтом)
+            Map.entry("\u2230", "\\text{\u2230}"),       // ∰
+            Map.entry("\u2211", "\\sum\\nolimits"),      // ∑
+            Map.entry("\u220F", "\\prod\\nolimits"),     // ∏
+            Map.entry("\u2210", "\\coprod\\nolimits"),   // ∐
+            Map.entry("\u222A", "\\bigcup\\nolimits"),   // ∪
+            Map.entry("\u2229", "\\bigcap\\nolimits"));  // ∩
+
+    /** Скобка-ограничитель → команда LaTeX (чего нет в таблице, выводится как есть). */
+    private static final Map<Character, String> FENCES = Map.of(
+            '{', "\\lbrace", '}', "\\rbrace",
+            '\u2016', "\\|",        // ‖
+            '\u230A', "\\lfloor",   // ⌊
+            '\u230B', "\\rfloor",   // ⌋
+            '\u2308', "\\lceil",    // ⌈
+            '\u2309', "\\rceil");   // ⌉
 
     /** Функции, у которых в LaTeX есть готовая команда (прямое начертание). */
     private static final List<String> LATEX_FUNCS = List.of(
             "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
-            "sinh", "cosh", "tanh", "ln", "log", "lg", "exp", "max", "min", "det", "gcd", "deg");
+            "sinh", "cosh", "tanh", "ln", "log", "lg", "exp", "max", "min", "sup", "inf",
+            "det", "gcd", "deg");
 
     /** Греческий символ → имя команды LaTeX (для букв, заданных самим символом). */
     private static final Map<String, String> GREEK_BY_GLYPH = new HashMap<>();
@@ -77,11 +93,19 @@ public final class LatexGen {
         if (node instanceof Ast.Sqrt s) return "\\sqrt{" + arg(s.arg()) + "}";
         if (node instanceof Ast.Root r) return "\\sqrt[" + arg(r.index()) + "]{" + arg(r.arg()) + "}";
         if (node instanceof Ast.Group g) {
-            return "\\left" + fence(g.open()) + arg(g.inner()) + "\\right" + fence(g.close());
+            // после команды из букв — пробел, иначе она приклеивается к следующей букве (\lfloorx)
+            String open = fence(g.open());
+            return "\\left" + open + (letterCommand(open) ? " " : "")
+                    + arg(g.inner()) + "\\right" + fence(g.close());
         }
+        if (node instanceof Ast.Matrix m) return genMatrix(m);
         if (node instanceof Ast.Script s) return genScript(s);
         if (node instanceof Ast.BigOp b) return genBigOp(b);
-        if (node instanceof Ast.Accent a) return "\\" + a.kind() + "{" + arg(a.arg()) + "}";
+        if (node instanceof Ast.Accent a) {
+            // у пустого поля значок стоит над пустым местом прежней ширины — иначе его почти не видно
+            String inner = Ast.isBlank(a.arg()) ? "\\hspace{0.8em}" : arg(a.arg());
+            return "\\" + a.kind() + "{" + inner + "}";
+        }
         throw new IllegalStateException("Неизвестный узел AST: " + node.getClass());
     }
 
@@ -103,11 +127,35 @@ public final class LatexGen {
     }
 
     private static String genBigOp(Ast.BigOp b) {
-        StringBuilder sb = new StringBuilder(b.under() ? "\\lim" : BIG_OPS.getOrDefault(b.unicode(), b.unicode()));
-        if (!b.under()) sb.append("\\nolimits"); // пределы сбоку, как в формуле для Word
+        String cmd;
+        if (b.under()) {
+            // lim, max, min, sup, inf: условие снизу
+            cmd = "lim".equals(b.unicode()) || LATEX_FUNCS.contains(b.unicode())
+                    ? "\\" + b.unicode() : "\\mathrm{" + text(b.unicode()) + "}";
+        } else {
+            // пределы сбоку, как в формуле для Word
+            cmd = BIG_OPS.getOrDefault(b.unicode(), "\\text{" + text(b.unicode()) + "}");
+        }
+        StringBuilder sb = new StringBuilder(cmd);
         if (b.sub() != null) sb.append("_{").append(arg(b.sub())).append('}');
         if (b.sup() != null) sb.append("^{").append(arg(b.sup())).append('}');
         return sb.toString();
+    }
+
+    /** Матрица: \begin{pmatrix} a & b \\ c & d \end{pmatrix} (имя окружения — по скобкам). */
+    private static String genMatrix(Ast.Matrix m) {
+        StringBuilder sb = new StringBuilder("\\begin{").append(Ast.matrixName(m.open(), m.close())).append('}');
+        String sep = "";
+        for (List<Ast> row : m.rows()) {
+            sb.append(sep);
+            String cellSep = "";
+            for (Ast cell : row) {
+                sb.append(cellSep).append(arg(cell));
+                cellSep = " & ";
+            }
+            sep = " \\\\ ";
+        }
+        return sb.append("\\end{").append(Ast.matrixName(m.open(), m.close())).append('}').toString();
     }
 
     /** Аргумент конструкции: пустой пропуск заменяется тонким пробелом. */
@@ -136,11 +184,12 @@ public final class LatexGen {
     }
 
     private static String fence(char c) {
-        return switch (c) {
-            case '{' -> "\\lbrace";
-            case '}' -> "\\rbrace";
-            default -> String.valueOf(c);
-        };
+        return FENCES.getOrDefault(c, String.valueOf(c));
+    }
+
+    /** Команда, имя которой состоит из букв (\lfloor, \lceil): за ней нужен пробел перед буквой. */
+    private static boolean letterCommand(String fence) {
+        return fence.startsWith("\\") && Character.isLetter(fence.charAt(fence.length() - 1));
     }
 
     /** Экранирует спецсимволы LaTeX внутри \text{…}. */

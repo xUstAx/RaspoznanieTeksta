@@ -17,9 +17,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Мост в Word: MathML → OMML через офисный XSLT (MML2OMML.XSL — тот же
- * конвертер, которым Office превращает вставленный MathML в нативное
- * уравнение), сборка CF_HTML для буфера обмена и открытие результата в Word.
+ * Мост в Word: буфер обмена и файл для Word.
+ *
+ * Оба получают формулу в записи MathML внутри HTML — Word сам превращает её
+ * в родное уравнение из своих объектов (дробь, корень, крупный оператор,
+ * скобка, функция, матрица), причём пустые поля блоков становятся пустыми
+ * полями-заглушками. Внутреннюю разметку Word (OMML) из HTML он не понимает —
+ * проверено настоящим Word: оставался только текст формулы.
+ *
+ * {@link #mathMlToOmml} — перевод MathML во внутреннюю разметку Word через
+ * офисный конвертер MML2OMML.XSL; программе для вставки он не нужен, служит
+ * чтобы посмотреть внутреннюю запись формулы (и в автоматических проверках).
  */
 public final class WordBridge {
 
@@ -59,8 +67,9 @@ public final class WordBridge {
     }
 
     /**
-     * MathML → OMML через офисный XSLT. Возвращает фрагмент `<m:oMath>…</m:oMath>`
-     * с объявленным пространством имён Office Math.
+     * Внутренняя разметка формулы Word (OMML) из MathML — через офисный XSLT.
+     * Возвращает фрагмент `<m:oMath>…</m:oMath>` с объявленным пространством
+     * имён Office Math.
      */
     public static String mathMlToOmml(String mathMl) throws Exception {
         Path xsl = findMml2OmmlXsl();
@@ -76,11 +85,21 @@ public final class WordBridge {
         String omml = sw.toString();
 
         int from = omml.indexOf("<m:oMath");
-        int to = omml.lastIndexOf("</m:oMath>");
-        if (from < 0 || to < 0) {
+        if (from < 0) {
             throw new IllegalStateException("XSLT не вернул m:oMath: " + omml);
         }
-        String fragment = omml.substring(from, to + "</m:oMath>".length());
+        int to = omml.lastIndexOf("</m:oMath>");
+        String fragment;
+        if (to >= from) {
+            fragment = omml.substring(from, to + "</m:oMath>".length());
+        } else {
+            // пустая формула даёт одиночный тег <m:oMath/>
+            int selfClose = omml.indexOf("/>", from);
+            if (selfClose < 0 || omml.indexOf('>', from) != selfClose + 1) {
+                throw new IllegalStateException("XSLT не вернул закрывающий тег m:oMath: " + omml);
+            }
+            fragment = omml.substring(from, selfClose) + ">";
+        }
         if (!fragment.contains("xmlns:m=")) {
             fragment = fragment.replaceFirst("<m:oMath",
                     "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"");
@@ -88,64 +107,23 @@ public final class WordBridge {
         return fragment;
     }
 
-    /**
-     * Полная нагрузка буфера обмена в формате CF_HTML: заголовок с байтовыми
-     * смещениями + HTML с `<m:oMath>`. Word вставляет это как уравнение
-     * прямо в тело документа.
-     */
-    public static String buildWordHtmlPayload(String omml) {
-        if (!omml.contains("xmlns:m=")) {
-            omml = omml.replaceFirst("<m:oMath",
-                    "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"");
-        }
-        String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+    /** HTML-страница с фрагментом, отмеченным маркерами начала и конца. */
+    static String page(String fragment) {
+        return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<style>body{font-family:Cambria Math,serif;font-size:14pt}</style></head>"
-                + "<body><!--StartFragment-->" + omml + "<!--EndFragment--></body></html>";
-
-        String pre = "Version:0.9\r\n"
-                + "StartHTML:0000000000\r\nEndHTML:0000000000\r\n"
-                + "StartFragment:0000000000\r\nEndFragment:0000000000\r\n";
-        int preLen = pre.getBytes(StandardCharsets.US_ASCII).length;
-
-        byte[] htmlBytes = html.getBytes(StandardCharsets.UTF_8);
-        int startHtml = preLen;
-        int endHtml = preLen + htmlBytes.length;
-
-        int fragChar = html.indexOf("<!--StartFragment-->") + "<!--StartFragment-->".length();
-        int fragByteStart = preLen + html.substring(0, fragChar).getBytes(StandardCharsets.UTF_8).length;
-        int endChar = html.indexOf("<!--EndFragment-->");
-        int fragByteEnd = preLen + html.substring(0, endChar).getBytes(StandardCharsets.UTF_8).length;
-
-        String header = "Version:0.9\r\n"
-                + "StartHTML:" + pad(startHtml) + "\r\nEndHTML:" + pad(endHtml) + "\r\n"
-                + "StartFragment:" + pad(fragByteStart) + "\r\nEndFragment:" + pad(fragByteEnd) + "\r\n";
-        return header + html;
+                + "<body><!--StartFragment-->" + fragment + "<!--EndFragment--></body></html>";
     }
 
-    private static String pad(int n) {
-        return String.format("%010d", n);
+    /** Кладёт HTML-фрагмент в буфер обмена (вкус text/html) вместе с его текстовой записью для остальных приложений. */
+    public static void copyHtml(String fragment, String plainText) {
+        Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(htmlTransferable(page(fragment), plainText), null);
     }
 
-    /**
-     * Кладёт в буфер обмена уравнение для Word: HTML-вкус с `<m:oMath>` и
-     * обычный текст (линейная запись) для остальных приложений.
-     * После этого в Word достаточно нажать Ctrl+V.
-     */
-    public static final java.awt.datatransfer.DataFlavor HTML_FLAVOR;
-
-    static {
-        try {
-            HTML_FLAVOR = new java.awt.datatransfer.DataFlavor("text/html;class=java.lang.String");
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    public static void copyEquationForWord(String mathMl, String linearText) throws Exception {
-        String omml = mathMlToOmml(mathMl);
-        String payload = buildWordHtmlPayload(omml);
-
-        java.awt.datatransfer.Transferable t = new java.awt.datatransfer.Transferable() {
+    /** Порция буфера обмена: HTML-страница с фрагментом — для Word, текстовая запись — для остальных программ. */
+    static java.awt.datatransfer.Transferable htmlTransferable(String html, String plainText) {
+        byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
+        return new java.awt.datatransfer.Transferable() {
             @Override
             public java.awt.datatransfer.DataFlavor[] getTransferDataFlavors() {
                 return new java.awt.datatransfer.DataFlavor[]{HTML_FLAVOR,
@@ -161,28 +139,43 @@ public final class WordBridge {
             @Override
             public Object getTransferData(java.awt.datatransfer.DataFlavor flavor)
                     throws java.awt.datatransfer.UnsupportedFlavorException {
-                if (flavor.match(HTML_FLAVOR)) return payload;
-                if (flavor.equals(java.awt.datatransfer.DataFlavor.stringFlavor)) return linearText;
+                if (flavor.match(HTML_FLAVOR)) return bytes;
+                if (flavor.equals(java.awt.datatransfer.DataFlavor.stringFlavor)) return plainText;
                 throw new java.awt.datatransfer.UnsupportedFlavorException(flavor);
             }
         };
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(t, null);
     }
 
-    /** Сохраняет формулу как HTML-файл с OMML и открывает его в Word. */
-    public static File openInWord(String mathMl) throws Exception {
-        String omml = mathMlToOmml(mathMl);
-        String payload = buildWordHtmlPayload(omml);
-        int from = payload.indexOf("<!--StartFragment-->") + "<!--StartFragment-->".length();
-        int to = payload.indexOf("<!--EndFragment-->");
-        String fragment = payload.substring(from, to);
+    /**
+     * Вкус буфера обмена с HTML в кодировке UTF-8 (она же объявлена в самом
+     * документе). Данные — байты: записывая их в системный формат «HTML Format»,
+     * Java добавляет свой заголовок с байтовыми смещениями, как программы Office.
+     * Строку она перед этим сериализует — и перед документом оказались бы
+     * лишние байты (проверено на настоящем буфере).
+     */
+    public static final java.awt.datatransfer.DataFlavor HTML_FLAVOR =
+            new java.awt.datatransfer.DataFlavor("text/html;class=\"[B\";charset=utf-8", "HTML");
 
+    /**
+     * Кладёт в буфер обмена уравнение для Word: HTML с формулой в записи
+     * MathML (Word собирает из неё родное уравнение) и обычный текст — его
+     * линейная запись — для остальных приложений.
+     * После этого в Word достаточно нажать Ctrl+V.
+     */
+    public static void copyEquationForWord(String mathMl, String linearText) {
+        copyHtml(mathMl, linearText);
+    }
+
+    /** HTML-документ с формулой в записи MathML — Word открывает его документом с родным уравнением. */
+    static String htmlDocument(String mathMl) {
+        return page("<p>" + mathMl + "</p>");
+    }
+
+    /** Сохраняет формулу как HTML-файл и открывает его в Word. */
+    public static File openInWord(String mathMl) throws Exception {
         File tmp = File.createTempFile("formula-", ".html");
         tmp.deleteOnExit();
-        String html = "<html><head><meta charset=\"utf-8\">"
-                + "<style>body{font-family:Cambria Math,serif;font-size:14pt}</style></head>"
-                + "<body><p>" + fragment + "</p></body></html>";
-        Files.writeString(tmp.toPath(), html, StandardCharsets.UTF_8);
+        Files.writeString(tmp.toPath(), htmlDocument(mathMl), StandardCharsets.UTF_8);
         openInWordCom(tmp);
         return tmp;
     }

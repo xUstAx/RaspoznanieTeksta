@@ -25,10 +25,22 @@ final class Lexer {
     static final Map<String, String> GREEK = buildGreek();
     static final Map<String, String> FUNCS = buildFuncs();
     static final Map<String, String> SYMBOLS = buildSymbols();
-    static final Map<String, String> BIGOPS = Map.of(
-            "int", "\u222B", "iint", "\u222C", "oint", "\u222E",
-            "sum", "\u2211", "prod", "\u220F");
+    static final Map<String, String> BIGOPS = Map.ofEntries(
+            Map.entry("int", "\u222B"),      // ∫
+            Map.entry("iint", "\u222C"),     // ∬
+            Map.entry("iiint", "\u222D"),    // ∭
+            Map.entry("oint", "\u222E"),     // ∮
+            Map.entry("oiint", "\u222F"),    // ∯
+            Map.entry("oiiint", "\u2230"),   // ∰
+            Map.entry("sum", "\u2211"),      // ∑
+            Map.entry("prod", "\u220F"),     // ∏
+            Map.entry("coprod", "\u2210"),   // ∐
+            Map.entry("bigcup", "\u222A"),   // ∪
+            Map.entry("bigcap", "\u2229"));  // ∩
     static final String LIM = "lim";
+
+    /** Операции, у которых условие пишется под знаком: lim и max/min/sup/inf (те же имена — в FUNCS). */
+    static final List<String> UNDER_OPS = List.of("max", "min", "sup", "inf");
 
     /** Все ключевые слова сразу: для выбора самого длинного совпадения. */
     private static final TreeMap<String, String> ALL_KEYWORDS = new TreeMap<>();
@@ -40,14 +52,12 @@ final class Lexer {
         ALL_KEYWORDS.putAll(BIGOPS);
         ALL_KEYWORDS.put(LIM, LIM);
         // ключевые слова конструкций
-        ALL_KEYWORDS.put("frac", "frac");
-        ALL_KEYWORDS.put("sqrt", "sqrt");
-        ALL_KEYWORDS.put("root", "root");
-        ALL_KEYWORDS.put("abs", "abs");
-        ALL_KEYWORDS.put("bar", "bar");
-        ALL_KEYWORDS.put("vec", "vec");
-        ALL_KEYWORDS.put("hat", "hat");
-        ALL_KEYWORDS.put("tilde", "tilde");
+        for (String kw : new String[]{
+                "frac", "sqrt", "root", "abs", "norm", "floor", "ceil",
+                "bar", "vec", "hat", "tilde", "dot", "ddot", "dddot", "acute", "grave", "check", "breve",
+                "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix"}) {
+            ALL_KEYWORDS.put(kw, kw);
+        }
     }
 
     private static Map<String, String> buildGreek() {
@@ -96,7 +106,7 @@ final class Lexer {
                 "arcsin", "arccos", "arctan",
                 "sinh", "cosh", "tanh",
                 "ln", "log", "lg", "exp",
-                "max", "min", "det", "gcd", "mod", "deg"}) {
+                "max", "min", "sup", "inf", "det", "gcd", "mod", "deg"}) {
             m.put(f, f);
         }
         return Map.copyOf(m);
@@ -195,7 +205,7 @@ final class Lexer {
     }
 
     /** Самое длинное ключевое слово, начинающееся на позиции from, или null. */
-    private static String longestKeyword(String src, int from) {
+    static String longestKeyword(String src, int from) {
         String best = null;
         // перебираем все возможные длины от длинных к коротким
         for (int len = Math.min(10, src.length() - from); len >= 2; len--) {

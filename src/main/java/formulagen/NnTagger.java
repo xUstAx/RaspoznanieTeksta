@@ -43,7 +43,9 @@ public final class NnTagger implements WordTagger {
     public NnTagger() {
         int id = 0;
         vocab.put(UNK, id++);
-        for (String w : RuWords.DICT.keySet()) vocab.put(w, id++);
+        // индекс слова должен быть одним и тем же в каждом запуске: порядок обхода Map.copyOf
+        // зависит от случайной соли JVM, иначе модель, обученная в одном запуске, не грузится в другом
+        for (String w : new java.util.TreeSet<>(RuWords.DICT.keySet())) vocab.put(w, id++);
     }
 
     public int vocabSize() {

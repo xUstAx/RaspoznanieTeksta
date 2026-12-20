@@ -12,53 +12,57 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Панель предпросмотра слева: нарисованная формула (JLatexMath), под ней
  * подпись — её линейная запись. Пока описание не разбирается, прежняя
- * формула остаётся, но бледнеет.
+ * формула остаётся, но бледнеет. Кегль растёт вместе с масштабом окна.
  */
 public class PreviewPanel extends JComponent {
 
-    /** Кегль формулы; длинная формула уменьшается, чтобы влезть в панель. */
+    /** Кегль формулы при масштабе 100%; длинная формула уменьшается, чтобы влезть в панель. */
     private static final float FORMULA_SIZE = 34f;
+    private static final float CAPTION_SIZE = 12f;
     /** Поля панели и отступ подписи от формулы. */
     private static final int PAD = 12;
-    private static final Font CAPTION_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
-    private static final FontMetrics CAPTION_METRICS = metrics(CAPTION_FONT);
-    private static final Color STALE_COLOR = new Color(190, 190, 190);
-    private static final Color CAPTION_COLOR = new Color(110, 110, 110);
 
     private TeXIcon icon;
     private boolean stale;
     private String notice;
+    /** LaTeX последней показанной формулы — по нему она перерисовывается при смене масштаба или темы. */
+    private String latex = "";
+    /** Масштаб: 1 — 100%. */
+    private double scale = 1;
 
     /** Подпись под формулой: линейная запись. */
     private String caption = "";
 
     public PreviewPanel() {
-        setBackground(Color.WHITE);
+        setBackground(Theme.paper());
         setOpaque(true);
     }
 
     /** Показывает формулу, собранную из описания; linear — подпись под ней. */
     public void showFormula(Ast.Row formula, String linear) {
-        String latex = LatexGen.toLatex(formula);
-        icon = null;
-        notice = null;
-        if (!latex.isBlank()) {
-            try {
-                icon = new TeXFormula(latex).createTeXIcon(TeXConstants.STYLE_DISPLAY, FORMULA_SIZE);
-            } catch (RuntimeException e) {
-                notice = "Эту формулу не удалось нарисовать"; // подпись остаётся
-            }
-        }
-        stale = false;
+        latex = LatexGen.toLatex(formula);
         caption = linear;
-        repaint();
+        stale = false;
+        render();
+    }
+
+    /** Масштаб формулы (1 — 100%): формула и подпись перерисовываются крупнее или мельче. */
+    public void setScale(double value) {
+        if (value == scale) return;
+        scale = value;
+        render();
+    }
+
+    /** Цвета бумаги и формулы — из текущей темы. */
+    void refreshTheme() {
+        setBackground(Theme.paper());
+        render();
     }
 
     /** Описание перестало разбираться: формула остаётся, но бледнеет. */
@@ -69,11 +73,9 @@ public class PreviewPanel extends JComponent {
 
     /** Убирает формулу и подпись. */
     public void clear() {
-        icon = null;
-        notice = null;
-        stale = false;
+        latex = "";
         caption = "";
-        repaint();
+        render();
     }
 
     /** Линейная запись из подписи. */
@@ -81,17 +83,43 @@ public class PreviewPanel extends JComponent {
         return caption;
     }
 
+    /** Кегль формулы с учётом масштаба. */
+    float formulaSize() {
+        return (float) (FORMULA_SIZE * scale);
+    }
+
+    private Font captionFont() {
+        Font base = javax.swing.UIManager.getFont("Label.font");
+        if (base == null) base = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+        return base.deriveFont((float) (CAPTION_SIZE * scale));
+    }
+
+    private void render() {
+        icon = null;
+        notice = null;
+        if (!latex.isBlank()) {
+            try {
+                icon = new TeXFormula(latex).createTeXIcon(TeXConstants.STYLE_DISPLAY, formulaSize());
+                icon.setForeground(Theme.ink());
+            } catch (RuntimeException e) {
+                notice = "Эту формулу не удалось нарисовать"; // подпись остаётся
+            }
+        }
+        repaint();
+    }
+
     /** Высота полосы подписи при данной ширине панели. */
     int captionHeight(int panelWidth) {
         if (caption.isBlank()) return 0;
-        return wrap(caption, CAPTION_METRICS, panelWidth - 2 * PAD).size()
-                * CAPTION_METRICS.getHeight() + PAD;
+        FontMetrics metrics = getFontMetrics(captionFont());
+        return wrap(caption, metrics, panelWidth - 2 * PAD).size() * metrics.getHeight() + PAD;
     }
 
     @Override
     protected void paintComponent(Graphics g0) {
         Graphics2D g = (Graphics2D) g0;
-        g.setColor(Color.WHITE);
+        Color paper = Theme.paper();
+        g.setColor(paper);
         g.fillRect(0, 0, getWidth(), getHeight());
 
         int capHeight = captionHeight(getWidth());
@@ -100,11 +128,13 @@ public class PreviewPanel extends JComponent {
         area.dispose();
 
         if (capHeight > 0) {
-            int line = CAPTION_METRICS.getHeight();
-            g.setFont(CAPTION_FONT);
-            g.setColor(CAPTION_COLOR);
-            int y = getHeight() - capHeight + PAD / 2 + g.getFontMetrics().getAscent();
-            for (String s : wrap(caption, CAPTION_METRICS, getWidth() - 2 * PAD)) {
+            Font font = captionFont();
+            FontMetrics metrics = g.getFontMetrics(font);
+            int line = metrics.getHeight();
+            g.setFont(font);
+            g.setColor(Theme.label());
+            int y = getHeight() - capHeight + PAD / 2 + metrics.getAscent();
+            for (String s : wrap(caption, metrics, getWidth() - 2 * PAD)) {
                 g.drawString(s, PAD, y);
                 y += line;
             }
@@ -115,8 +145,8 @@ public class PreviewPanel extends JComponent {
     private void paintFormula(Graphics2D g, int areaHeight) {
         if (icon == null) {
             if (notice != null) {
-                g.setFont(CAPTION_FONT);
-                g.setColor(CAPTION_COLOR);
+                g.setFont(captionFont());
+                g.setColor(Theme.label());
                 g.drawString(notice, PAD, PAD + g.getFontMetrics().getAscent());
             }
             return;
@@ -124,14 +154,14 @@ public class PreviewPanel extends JComponent {
         // длинная формула уменьшается, чтобы влезть в панель
         double fit = Math.min((double) (getWidth() - 2 * PAD) / icon.getIconWidth(),
                 (double) (areaHeight - 2 * PAD) / icon.getIconHeight());
-        double scale = Math.max(0.05, Math.min(1d, fit));
+        double fitScale = Math.max(0.05, Math.min(1d, fit));
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.scale(scale, scale);
+        g.scale(fitScale, fitScale);
         // paintIcon принимает левый верхний угол рамки формулы
-        int x = Math.max(PAD, (int) ((getWidth() / scale - icon.getIconWidth()) / 2));
-        int y = Math.max(PAD, (int) ((areaHeight / scale - icon.getIconHeight()) / 2));
-        icon.setForeground(stale ? STALE_COLOR : Color.BLACK);
+        int x = Math.max(PAD, (int) ((getWidth() / fitScale - icon.getIconWidth()) / 2));
+        int y = Math.max(PAD, (int) ((areaHeight / fitScale - icon.getIconHeight()) / 2));
+        icon.setForeground(stale ? Theme.staleInk() : Theme.ink());
         icon.paintIcon(this, g, x, y);
     }
 
@@ -156,16 +186,6 @@ public class PreviewPanel extends JComponent {
             while (start < n && text.charAt(start) == ' ') start++;
         }
         return lines;
-    }
-
-    private static FontMetrics metrics(Font font) {
-        BufferedImage img = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        try {
-            return g.getFontMetrics(font);
-        } finally {
-            g.dispose();
-        }
     }
 
     @Override

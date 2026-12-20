@@ -39,11 +39,59 @@ public sealed interface Ast {
     record Script(Ast base, Ast sub, Ast sup) implements Ast {}
 
     /**
-     * Большой оператор: int/iint/oint/sum/prod (sub, sup — пределы)
-     * и lim (предел только снизу, under = true).
+     * Большой оператор: интегралы, суммы и произведения (sub, sup — пределы сбоку)
+     * и операции с условием снизу — lim, max, min, sup, inf (under = true,
+     * в unicode лежит само имя операции).
      */
     record BigOp(String unicode, Ast sub, Ast sup, boolean under) implements Ast {}
 
-    /** Надчёркивание/подчёркивание и акценты: bar, vec, hat, tilde, overline. */
+    /**
+     * Значок над буквой или выражением: bar, vec, hat, tilde, dot, ddot, ddot,
+     * acute, grave, check, breve.
+     */
     record Accent(String kind, Ast arg) implements Ast {}
+
+    /**
+     * Матрица или определитель: строки ячеек в паре скобок open…close
+     * (open == 0 — без скобок). Пустая клетка — пустая строка {@link Row}.
+     */
+    record Matrix(List<List<Ast>> rows, char open, char close) implements Ast {}
+
+    /** Вид скобок матрицы → имя окружения в записи (pmatrix, bmatrix, …). */
+    static String matrixName(char open, char close) {
+        return switch (open) {
+            case '(' -> "pmatrix";
+            case '[' -> "bmatrix";
+            case '{' -> "Bmatrix";
+            case '|' -> "vmatrix";
+            default -> "matrix";
+        };
+    }
+
+    /**
+     * Матрица с выровненными строками: короткие строки дополняются пустыми
+     * клетками, клетка из одного элемента хранится самим элементом.
+     */
+    static Ast.Matrix matrix(List<List<Ast>> rows, char open, char close) {
+        int cols = rows.stream().mapToInt(List::size).max().orElse(0);
+        List<List<Ast>> out = new java.util.ArrayList<>();
+        for (List<Ast> row : rows) {
+            List<Ast> cells = new java.util.ArrayList<>();
+            for (Ast cell : row) {
+                if (cell instanceof Row r) {
+                    cells.add(r.items().size() == 1 ? r.items().get(0) : new Row(List.copyOf(r.items())));
+                } else {
+                    cells.add(cell);
+                }
+            }
+            while (cells.size() < cols) cells.add(new Row(List.of()));
+            out.add(List.copyOf(cells));
+        }
+        return new Ast.Matrix(List.copyOf(out), open, close);
+    }
+
+    /** Пуста ли формула: в ней нет ни одного элемента (пустые поля блоков не в счёт — дробь с пустыми полями уже формула). */
+    static boolean isBlank(Ast node) {
+        return node instanceof Row r && r.items().stream().allMatch(Ast::isBlank);
+    }
 }

@@ -1,5 +1,7 @@
 package formulagen;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
@@ -14,6 +16,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Проверки панели предпросмотра: формула рисуется, подпись стоит под ней. */
 class PreviewPanelTest {
+
+    private Theme.Preset preset;
+
+    /** «Пустые» пиксели здесь считаются белыми — это верно для светлого пресета, а не для выбранного в программе. */
+    @BeforeEach
+    void светлый_пресет() {
+        preset = Theme.current();
+        Theme.apply(Theme.DEFAULT, false);
+    }
+
+    @AfterEach
+    void вернуть_пресет() {
+        Theme.apply(preset, false);
+    }
 
     private static PreviewPanel shown(String description) {
         PreviewPanel panel = new PreviewPanel();

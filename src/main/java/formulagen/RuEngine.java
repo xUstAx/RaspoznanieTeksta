@@ -19,6 +19,9 @@ public final class RuEngine {
     private final NnTagger nn;
     private boolean useNn = true;
 
+    /** Незнакомые слова, пропущенные в последнем разборе. */
+    private final List<String> skipped = new ArrayList<>();
+
     public RuEngine() {
         this.nn = new NnTagger();
     }
@@ -50,7 +53,8 @@ public final class RuEngine {
 
     /** Русское описание → AST. Бросает FormulaException, если разобрать не удалось. */
     public Ast.Row parse(String description) {
-        List<String> words = DatasetGen.tokenize(description);
+        List<String> words = splitLatin(DatasetGen.tokenize(description));
+        skipped.clear();
         if (words.isEmpty()) {
             throw new FormulaException("Описание пустое");
         }
@@ -58,30 +62,64 @@ public final class RuEngine {
         return Assembler.assemble(tagged);
     }
 
+    /**
+     * Незнакомые слова последнего разбора, роли которых не угадала и сеть:
+     * сборщик их пропустил, то есть формула построена без них.
+     */
+    public List<String> skippedWords() {
+        return List.copyOf(skipped);
+    }
+
+    /**
+     * Слитно написанные латинские буквы режутся так же, как в синтаксисе:
+     * «4ac» → 4·a·c, «dx» → d·x, а имена функций и греческих букв
+     * («sin», «alpha») остаются целиком.
+     */
+    private static List<String> splitLatin(List<String> words) {
+        List<String> out = new ArrayList<>();
+        for (String w : words) {
+            if (w.length() > 1 && w.matches("[A-Za-z]+")) {
+                for (int i = 0; i < w.length(); ) {
+                    String kw = Lexer.longestKeyword(w, i);
+                    if (kw != null) {
+                        out.add(kw);
+                        i += kw.length();
+                    } else {
+                        out.add(String.valueOf(w.charAt(i++)));
+                    }
+                }
+            } else {
+                out.add(w);
+            }
+        }
+        return out;
+    }
+
     /** Гибридная разметка: словарь, а для слов вне словаря — нейросеть. */
     private List<RuWords.Tagged> tagHybrid(List<String> words) {
         List<RuWords.Tagged> dictTags = dict.tag(words);
         List<Integer> unknown = new ArrayList<>();
         for (int i = 0; i < words.size(); i++) {
-            if (dictTags.get(i).tag() == RuWords.Tag.O
-                    && RuWords.DICT.get(words.get(i)) == null) {
+            if (dictTags.get(i).tag() == RuWords.Tag.O && !DictTagger.known(words.get(i))) {
                 unknown.add(i);
             }
         }
-        if (unknown.isEmpty() || !useNn) {
-            return dictTags;
+        List<RuWords.Tagged> merged = dictTags;
+        if (!unknown.isEmpty() && useNn) {
+            // сеть размечает всё предложение — берём её ответы только для незнакомых слов
+            try {
+                List<RuWords.Tagged> nnTags = nn.tag(words);
+                merged = new ArrayList<>(dictTags);
+                for (int i : unknown) {
+                    merged.set(i, nnTags.get(i));
+                }
+            } catch (RuntimeException e) {
+                // сеть недоступна — обходимся словарём
+            }
         }
-        // сеть размечает всё предложение — берём её ответы только для незнакомых слов
-        List<RuWords.Tagged> nnTags;
-        try {
-            nnTags = nn.tag(words);
-        } catch (RuntimeException e) {
-            return dictTags; // сеть недоступна — обходимся словарём
-        }
-        List<RuWords.Tagged> merged = new ArrayList<>(dictTags);
         for (int i : unknown) {
-            RuWords.Tagged t = nnTags.get(i);
-            merged.set(i, t);
+            RuWords.Tagged t = merged.get(i);
+            if (t.tag() == RuWords.Tag.O && t.payload().isEmpty()) skipped.add(words.get(i));
         }
         return merged;
     }
