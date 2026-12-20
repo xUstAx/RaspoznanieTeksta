@@ -1,0 +1,25 @@
+ru	ограничение	икс в степени минус два	ОШИБКА: После «в степени» ожидается число, переменная или (…)	пропущены: []
+ru	ограничение	интеграл от минус бесконечности до нуля от икс	int - infty 0x   |   \int\nolimits - \infty 0 x	пропущены: []
+ru	ограничение	икс факториал	x   |   x	пропущены: [факториал]
+ru	ограничение	тангенс от пи делить на четыре равно один	frac{tan(pi)}{4 = 1}   |   \frac{\tan \left(\pi\right)}{4 = 1}	пропущены: []
+ru	ограничение	икс со штрихом плюс игрек	acute{x} + y   |   \acute{x} + y	пропущены: [со]
+ru	пример	дробь числитель минус бэ ± корень из бэ в квадрате минус 4ac знаменатель 2a	frac{-b pm sqrt{b^{2} - 4a c}}{2a}   |   \frac{- b \pm \sqrt{b^{2} - 4 a c}}{2 a}	пропущены: []
+ru	пример	интеграл от нуля до единицы от дробь числитель икс знаменатель корень из икс плюс один	int_{0}^{1} frac{x}{sqrt{x + 1}}   |   \int\nolimits_{0}^{1} \frac{x}{\sqrt{x + 1}}	пропущены: []
+ru	пример	сумма по ка от одного до эн от ка в квадрате равно дробь числитель эн умножить на (эн плюс один) умножить на (два эн плюс один) знаменатель шесть	sum_{k = 1}^{n} k^{2} = frac{n * (n + 1) * (2n + 1)}{6}   |   \sum\nolimits_{k = 1}^{n} k^{2} = \frac{n \cdot \left(n + 1\right) \cdot \left(2 n + 1\right)}{6}	пропущены: []
+ru	пример	корень третьей степени из x-b в квадрате, это разделить на x-2	frac{root{3}{(x - b)^{2}}}{x - 2}   |   \frac{\sqrt[3]{\left(x - b\right)^{2}}}{x - 2}	пропущены: []
+ru	пример	предел синус от икс делить на икс при икс стремится к нулю равно один	lim_{x to 0} frac{sin(x)}{x} = 1   |   \lim_{x \to 0} \frac{\sin \left(x\right)}{x} = 1	пропущены: []
+ru	пример	матрица (икс в квадрате, один; ноль, экспонента в степени икс)	pmatrix{x^{2}, 1; 0, e^{x}}   |   \begin{pmatrix}x^{2} & 1 \\ 0 & e^{x}\end{pmatrix}	пропущены: []
+ru	пример	икс с индексом один плюс икс с индексом два плюс икс с индексом эн равно ноль	x_{1} + x_{2} + x_{n} = 0   |   x_{1} + x_{2} + x_{n} = 0	пропущены: []
+ru	пример	икс с вектором плюс игрек с вектором равно норма (икс плюс игрек)	vec{x} + vec{y} = norm{x + y}   |   \vec{x} + \vec{y} = \left\|x + y\right\|	пропущены: []
+ru	пример	пол от икс плюс потолок от игрек плюс норма вэ с вектором	floor{x + ceil{y + norm{vec{v}}}}   |   \left\lfloor x + \left\lceil y + \left\|\vec{v}\right\|\right\rceil\right\rfloor	пропущены: []
+ru	пример	минимум из икс в квадрате плюс один при икс больше нуля	min_{x > 0} x^{2} + 1   |   \min_{x > 0} x^{2} + 1	пропущены: []
+syntax	-	frac{-b pm sqrt{b^2 - 4ac}}{2a}	\frac{- b \pm \sqrt{b^{2} - 4 a c}}{2 a}   |   линейная: (−b±sqrt(b^{2}−4ac))/(2a)
+syntax	-	int_0^{infty} e^{-x^2} dx = sqrt{pi}/2	\int\nolimits_{0}^{\infty} e^{- x^{2}} d x = \frac{\sqrt{\pi}}{2}   |   линейная: ∫_{0}^{∞}e^{−x^{2}}dx=(sqrt(π))/(2)
+syntax	-	sum_{k=1}^{n} k = frac{n(n+1)}{2}	\sum\nolimits_{k = 1}^{n} k = \frac{n \left(n + 1\right)}{2}   |   линейная: ∑_{k=1}^{n}k=(n(n+1))/(2)
+syntax	-	lim_{n to infty} (1 + 1/n)^n = e	\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^{n} = e   |   линейная: lim_{n→∞}(1+(1)/(n))^{n}=e
+syntax	-	A pmatrix{a, b; c, d} = norm{x} + floor{frac{1}{2}} + dot{x}	A \begin{pmatrix}a & b \\ c & d\end{pmatrix} = \left\|x\right\| + \left\lfloor \frac{1}{2}\right\rfloor + \dot{x}   |   линейная: A(a, b; c, d)=‖x‖+⌊(1)/(2)⌋+x
+syntax	-	oint_{partial D} x y^2 dy - x^2 y dx = iint_{D} (x^2 + y^2) dx dy	\oint\nolimits_{\partial D} x y^{2} d y - x^{2} y d x = \iint\nolimits_{D} \left(x^{2} + y^{2}\right) d x d y   |   линейная: ∮_{∂D}xy^{2}dy−x^{2}ydx=∬_{D}(x^{2}+y^{2})dxdy
+syntax	-	f(x) = frac{1}{sigma sqrt{2 pi}} e^{-frac{(x - mu)^2}{2 sigma^2}}	f \left(x\right) = \frac{1}{\sigma \sqrt{2 \pi}} e^{- \frac{\left(x - \mu\right)^{2}}{2 \sigma^{2}}}   |   линейная: f(x)=(1)/(σsqrt(2π))e^{−((x−μ)^{2})/(2σ^{2})}
+syntax	-	log_2(x) + max_{x in [a, b]} f(x)	\log_{2} \left(x\right) + \max_{x \in \left[a , b\right]} f \left(x\right)   |   линейная: log_{2}(x)+max_{x∈[a,b]}f(x)
+syntax	-	5!	ОШИБКА: Одиночный «!» не поддерживается (для «не равно» пишите !=), позиция 1
+syntax	-	x^{} + frac{}{}	x^{\,} + \frac{\,}{\,}   |   линейная: x^{}+()/()

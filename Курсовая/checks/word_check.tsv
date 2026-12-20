@@ -1,0 +1,141 @@
+file	omaths	paragraphs	functions	text
+formula-001.html	1	1	wdOMathFunctionText	𝑥+1
+formula-002.html	1	1	wdOMathFunctionFrac	−𝑏±𝑏2−4𝑎𝑐2𝑎
+formula-003.html	1	1	wdOMathFunctionFrac	𝑎𝑏𝑐
+formula-004.html	1	1	wdOMathFunctionFrac	𝑎𝑏𝑐
+formula-005.html	1	1	wdOMathFunctionRad	3𝑥
+formula-006.html	1	1	wdOMathFunctionRad	𝑛+1𝑥2
+formula-007.html	1	1	wdOMathFunctionScrSup	𝑥+12
+formula-008.html	1	1	wdOMathFunctionScrSubSup	𝑥12
+formula-009.html	1	1	wdOMathFunctionScrSub	𝑥𝑖+1
+formula-010.html	1	1	wdOMathFunctionScrSup	𝑎𝑛+1
+formula-011.html	1	1	wdOMathFunctionRad	𝑎𝑏
+formula-012.html	1	1	wdOMathFunctionNary	01𝑥2𝑑𝑥
+formula-013.html	1	1	wdOMathFunctionNary	𝑥2𝑑𝑥
+formula-014.html	1	1	wdOMathFunctionNary	𝑖=1𝑛𝑖2
+formula-015.html	1	1	wdOMathFunctionNary	𝑥
+formula-016.html	1	1	wdOMathFunctionNary	𝑘=1𝑛𝑘
+formula-017.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionFrac	lim𝑥→0sin𝑥𝑥
+formula-018.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionScrSup+wdOMathFunctionText	lim𝑥→∞1+1𝑛𝑛=𝑒
+formula-019.html	1	1	wdOMathFunctionDelim	𝑥+𝑦
+formula-020.html	1	1	wdOMathFunctionDelim	𝑎+𝑏
+formula-021.html	1	1	wdOMathFunctionDelim	𝑥
+formula-022.html	1	1	wdOMathFunctionAcc	𝑥
+formula-023.html	1	1	wdOMathFunctionAcc	𝑎
+formula-024.html	1	1	wdOMathFunctionAcc	𝑦
+formula-025.html	1	1	wdOMathFunctionAcc	𝑧
+formula-026.html	1	1	wdOMathFunctionText	𝛼+𝛽+𝛤
+formula-027.html	1	1	wdOMathFunctionFunc+wdOMathFunctionText+wdOMathFunctionScrSup	sin𝑥+cos𝑥2
+formula-028.html	1	1	wdOMathFunctionScrSup	𝑒−𝑥2
+formula-029.html	1	1	wdOMathFunctionText	𝑥≤1
+formula-030.html	1	1	wdOMathFunctionText	𝑥≥2
+formula-031.html	1	1	wdOMathFunctionText	𝑥≠0
+formula-032.html	1	1	wdOMathFunctionText	𝑥≈3
+formula-033.html	1	1	wdOMathFunctionText	𝑥→∞
+formula-034.html	1	1	wdOMathFunctionText	𝑥∈𝐴
+formula-035.html	1	1	wdOMathFunctionText	𝑎×𝑏
+formula-036.html	1	1	wdOMathFunctionText	𝑎⋅𝑏
+formula-037.html	1	1	wdOMathFunctionScrSup+wdOMathFunctionText	𝑥2+2𝑥+1
+formula-038.html	1	1	wdOMathFunctionFrac+wdOMathFunctionText+wdOMathFunctionRad	𝑥2+1𝑥−1+𝑥
+formula-039.html	1	1	wdOMathFunctionScrSup	𝑥+12
+formula-040.html	1	1	wdOMathFunctionFrac	𝑥𝑥
+formula-041.html	1	1	wdOMathFunctionScrSub	𝑥𝑖,𝑗
+formula-042.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionFrac	lim𝑛→∞1𝑛
+formula-043.html	1	1	wdOMathFunctionNary	0∞𝑒−𝑥𝑑𝑥
+formula-044.html	1	1	wdOMathFunctionFrac	
+formula-045.html	1	1	wdOMathFunctionRad	
+formula-046.html	1	1	wdOMathFunctionRad	
+formula-047.html	1	1	wdOMathFunctionNary	𝑥
+formula-048.html	1	1	wdOMathFunctionScrSup	𝑥
+formula-049.html	1	1	wdOMathFunctionFrac+wdOMathFunctionText+wdOMathFunctionFrac	𝑎𝑏+𝑐𝑑
+formula-050.html	1	1	wdOMathFunctionNary	𝑘=0∞𝑥𝑘𝑘
+formula-051.html	1	1	wdOMathFunctionDelim+wdOMathFunctionDelim	𝑥+1𝑥−1
+formula-052.html	1	1	wdOMathFunctionNary	𝐶𝐹𝑑𝑠
+formula-053.html	1	1	wdOMathFunctionNary	𝐷𝑓𝑑𝐴
+formula-054.html	1	1	wdOMathFunctionText	1+2+3
+formula-055.html	1	1	wdOMathFunctionText+wdOMathFunctionScrSup	3.14𝑟2
+formula-056.html	1	1	wdOMathFunctionFrac	𝑑𝑑𝑥
+formula-057.html	1	1	wdOMathFunctionText+wdOMathFunctionDelim	𝑓𝑥
+formula-058.html	1	1	wdOMathFunctionDelim	−𝑥
+formula-059.html	1	1	wdOMathFunctionFrac+wdOMathFunctionText+wdOMathFunctionFrac	12+13
+formula-060.html	1	1	wdOMathFunctionScrSup	222
+formula-061.html	1	1	wdOMathFunctionScrSub+wdOMathFunctionText+wdOMathFunctionScrSub+wdOMathFunctionText+wdOMathFunctionScrSub	𝑥1+𝑥2+𝑥3
+formula-062.html	1	1	wdOMathFunctionScrSubSup	𝑎𝑛2
+formula-063.html	1	1	wdOMathFunctionText	𝛺+𝜔
+formula-064.html	1	1	wdOMathFunctionText	𝜀+𝜀
+formula-065.html	1	1	wdOMathFunctionFrac	lim𝑥→0𝑥2
+formula-066.html	1	1	wdOMathFunctionFrac	01𝑥𝑑𝑥+12
+formula-067.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionLimLow+wdOMathFunctionText	lim𝑥→0lim𝑦→0𝑥+𝑦
+formula-068.html	1	1	wdOMathFunctionFrac+wdOMathFunctionText+wdOMathFunctionFrac	𝑎𝑏⋅𝑐𝑑
+formula-069.html	1	1	wdOMathFunctionScrSup	𝑥12
+formula-070.html	1	1	wdOMathFunctionScrSub	𝑥𝑎+1
+formula-071.html	1	1	wdOMathFunctionRad	𝑥2+𝑦2
+formula-072.html	1	1	wdOMathFunctionScrSup	𝑥𝑦2
+formula-073.html	1	1	wdOMathFunctionScrSup	𝑥2
+formula-074.html	1	1	wdOMathFunctionScrSup	sin𝑥2
+formula-075.html	1	1	wdOMathFunctionFrac	sin𝑥cos𝑥
+formula-076.html	1	1	wdOMathFunctionNary	𝑛=1𝑁1𝑛
+formula-077.html	1	1	wdOMathFunctionNary	𝑥
+formula-078.html	1	1	wdOMathFunctionText	lim𝑥
+formula-079.html	1	1	wdOMathFunctionNary	𝑎𝑏𝑓𝑥𝑑𝑥
+formula-080.html	1	1	wdOMathFunctionText	100𝑎+20𝑏+7
+formula-081.html	1	1	wdOMathFunctionScrSubSup+wdOMathFunctionText+wdOMathFunctionScrSub	𝑥12+𝑦2
+formula-082.html	1	1	wdOMathFunctionScrSup	𝑎+𝑏𝑛+1
+formula-083.html	1	1	wdOMathFunctionFrac	1𝑥+1𝑦
+formula-084.html	1	1	wdOMathFunctionAcc	𝑥+𝑦
+formula-085.html	1	1	wdOMathFunctionAcc	𝑎𝑏
+formula-086.html	1	1	wdOMathFunctionDelim	𝑎𝑏
+formula-087.html	1	1	wdOMathFunctionDelim+wdOMathFunctionDelim	𝑥𝑦
+formula-088.html	1	1	wdOMathFunctionText	𝑥<1
+formula-089.html	1	1	wdOMathFunctionText	𝑥>1
+formula-090.html	1	1	wdOMathFunctionText+wdOMathFunctionDelim	2𝑥+1
+formula-091.html	1	1	wdOMathFunctionText	sin𝑥+cos𝑦
+formula-092.html	1	1	wdOMathFunctionFunc+wdOMathFunctionText+wdOMathFunctionFunc+wdOMathFunctionText+wdOMathFunctionFunc	ln𝑥+log𝑦+exp𝑧
+formula-093.html	1	1	wdOMathFunctionFrac+wdOMathFunctionText+wdOMathFunctionFrac+wdOMathFunctionText	𝑥22+𝑦23=1
+formula-094.html	1	1	wdOMathFunctionNary	−∞∞𝑒−𝑥22𝑑𝑥
+formula-095.html	1	1	wdOMathFunctionDelim	𝑥
+formula-096.html	1	1	wdOMathFunctionDelim	𝑥+1
+formula-097.html	1	1	wdOMathFunctionDelim	𝑦
+formula-098.html	1	1	wdOMathFunctionDelim	𝑎
+formula-099.html	1	1	wdOMathFunctionDelim	𝑎𝑏
+formula-100.html	1	1	wdOMathFunctionAcc	𝑥
+formula-101.html	1	1	wdOMathFunctionAcc	𝑎
+formula-102.html	1	1	wdOMathFunctionAcc	𝑏
+formula-103.html	1	1	wdOMathFunctionAcc	𝑎
+formula-104.html	1	1	wdOMathFunctionAcc	𝑎
+formula-105.html	1	1	wdOMathFunctionAcc	𝑎
+formula-106.html	1	1	wdOMathFunctionAcc	𝑎
+formula-107.html	1	1	wdOMathFunctionAcc	𝑎𝑏
+formula-108.html	1	1	wdOMathFunctionAcc	
+formula-109.html	1	1	wdOMathFunctionAcc	
+formula-110.html	1	1	wdOMathFunctionNary	𝑉𝑓𝑑𝑣
+formula-111.html	1	1	wdOMathFunctionNary	𝑆𝑓𝑑𝑠
+formula-112.html	1	1	wdOMathFunctionNary	𝑓
+formula-113.html	1	1	wdOMathFunctionNary	𝑖=1𝑛𝐴𝑖
+formula-114.html	1	1	wdOMathFunctionScrSubSup+wdOMathFunctionScrSub	∪𝑖=1𝑛𝐴𝑖
+formula-115.html	1	1	wdOMathFunctionScrSub+wdOMathFunctionScrSub	∩𝑖𝐴𝑖
+formula-116.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionText+wdOMathFunctionDelim	max𝑥→0𝑓𝑥
+formula-117.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionText+wdOMathFunctionDelim	min𝑥∈𝑎,𝑏𝑓𝑥
+formula-118.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionScrSub	sup𝑛𝑥𝑛
+formula-119.html	1	1	wdOMathFunctionText+wdOMathFunctionDelim	inf𝑓𝑥
+formula-120.html	1	1	wdOMathFunctionText	max
+formula-121.html	1	1	wdOMathFunctionText	lim
+formula-122.html	1	1	wdOMathFunctionLimLow+wdOMathFunctionLimLow+wdOMathFunctionFrac	lim𝑥→0max𝑦sin𝑥𝑦
+formula-123.html	1	1	wdOMathFunctionFunc	log2𝑥
+formula-124.html	1	1	wdOMathFunctionFunc	log𝑎+𝑏𝑥+1
+formula-125.html	1	1	wdOMathFunctionFunc+wdOMathFunctionText+wdOMathFunctionFunc+wdOMathFunctionText+wdOMathFunctionFunc	tan𝑥+exp𝑦+ln𝑧
+formula-126.html	1	1	wdOMathFunctionFunc	sin
+formula-127.html	1	1	wdOMathFunctionDelim	𝑎𝑏𝑐𝑑
+formula-128.html	1	1	wdOMathFunctionDelim	1234
+formula-129.html	1	1	wdOMathFunctionDelim	
+formula-130.html	1	1	wdOMathFunctionMat	𝑥𝑦
+formula-131.html	1	1	wdOMathFunctionDelim	𝑎𝑏𝑐𝑑𝑒𝑓𝑔ℎ𝑖
+formula-132.html	1	1	wdOMathFunctionDelim	𝑥2𝑦01𝑓𝑑𝑥
+formula-133.html	1	1	wdOMathFunctionDelim	𝑎+𝑏𝑐
+formula-134.html	1	1	wdOMathFunctionDelim	𝑥𝑦
+formula-135.html	1	1	wdOMathFunctionText+wdOMathFunctionDelim+wdOMathFunctionText	𝐴𝑎𝑏𝑐𝑑+1
+formula-136.html	1	1	wdOMathFunctionFrac	𝑎𝑏𝑐𝑑2
+formula-137.html	1	1	wdOMathFunctionDelim	𝑥𝑦𝑧𝑤
+formula-138.html	1	1	wdOMathFunctionScrSub	𝑖
+formula-139.html	1	1	wdOMathFunctionScrSup	2
+formula-140.html	1	1	wdOMathFunctionScrSubSup	𝑖2

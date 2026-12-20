@@ -1,0 +1,141 @@
+idx	file	syntax	linear
+1	formula-001.html	x + 1	x+1
+2	formula-002.html	frac{-b pm sqrt{b^2 - 4ac}}{2a}	(−b±sqrt(b^{2}−4ac))/(2a)
+3	formula-003.html	frac{frac{a}{b}}{c}	((a)/(b))/(c)
+4	formula-004.html	frac{a}{frac{b}{c}}	(a)/((b)/(c))
+5	formula-005.html	root{3}{x}	x^(1/3)
+6	formula-006.html	root{n+1}{x^2}	x^{2}^(1/n+1)
+7	formula-007.html	(x+1)^2	(x+1)^{2}
+8	formula-008.html	x_1^2	x_{1}^{2}
+9	formula-009.html	x_{i+1}	x_{i+1}
+10	formula-010.html	a^{n+1}	a^{n+1}
+11	formula-011.html	sqrt{frac{a}{b}}	sqrt((a)/(b))
+12	formula-012.html	int_0^1 x^2 dx	∫_{0}^{1}x^{2}dx
+13	formula-013.html	int x^2 dx	∫x^{2}dx
+14	formula-014.html	sum_{i=1}^{n} i^2	∑_{i=1}^{n}i^{2}
+15	formula-015.html	sum x	∑x
+16	formula-016.html	prod_{k=1}^{n} k	∏_{k=1}^{n}k
+17	formula-017.html	lim_{x to 0} sin(x)/x	lim_{x→0}(sin(x))/(x)
+18	formula-018.html	lim_{x to infty} (1 + 1/n)^n = e	lim_{x→∞}(1+(1)/(n))^{n}=e
+19	formula-019.html	abs{x+y}	|x+y|
+20	formula-020.html	[a+b]	[a+b]
+21	formula-021.html	{x}	{x}
+22	formula-022.html	bar{x}	x
+23	formula-023.html	vec{a}	a
+24	formula-024.html	hat{y}	y
+25	formula-025.html	tilde{z}	z
+26	formula-026.html	alpha + beta + Gamma	α+β+Γ
+27	formula-027.html	sin(x) + cos(x)^2	sin(x)+cos(x)^{2}
+28	formula-028.html	e^{-x^2}	e^{−x^{2}}
+29	formula-029.html	x le 1	x≤1
+30	formula-030.html	x >= 2	x≥2
+31	formula-031.html	x ne 0	x≠0
+32	formula-032.html	x approx 3	x≈3
+33	formula-033.html	x to infty	x→∞
+34	formula-034.html	x in A	x∈A
+35	formula-035.html	a times b	a×b
+36	formula-036.html	a cdot b	a⋅b
+37	formula-037.html	x^2 + 2x + 1	x^{2}+2x+1
+38	formula-038.html	frac{x^2+1}{x-1} + sqrt{x}	(x^{2}+1)/(x−1)+sqrt(x)
+39	formula-039.html	(sqrt{x} + 1)^2	(sqrt(x)+1)^{2}
+40	formula-040.html	frac{sqrt{x}}{x}	(sqrt(x))/(x)
+41	formula-041.html	x_{i,j}	x_{i,j}
+42	formula-042.html	lim_{n to infty} frac{1}{n}	lim_{n→∞}(1)/(n)
+43	formula-043.html	int_0^{infty} e^{-x} dx	∫_{0}^{∞}e^{−x}dx
+44	formula-044.html	frac{}{}	()/()
+45	formula-045.html	sqrt{}	sqrt()
+46	formula-046.html	root{}{}	^(1/)
+47	formula-047.html	int_{}^{} x	∫_{}^{}x
+48	formula-048.html	x^{}	x^{}
+49	formula-049.html	frac{a}{b} + frac{c}{d}	(a)/(b)+(c)/(d)
+50	formula-050.html	sum_{k=0}^{infty} x^k/k	∑_{k=0}^{∞}(x^{k})/(k)
+51	formula-051.html	(x + 1)(x - 1)	(x+1)(x−1)
+52	formula-052.html	oint_C F ds	∮_{C}Fds
+53	formula-053.html	iint_D f dA	∬_{D}fdA
+54	formula-054.html	1 + 2 + 3	1+2+3
+55	formula-055.html	3.14 r^2	3.14r^{2}
+56	formula-056.html	frac{d}{dx}	(d)/(dx)
+57	formula-057.html	f(x)	f(x)
+58	formula-058.html	abs{-x}	|−x|
+59	formula-059.html	frac{1}{2} + frac{1}{3}	(1)/(2)+(1)/(3)
+60	formula-060.html	2^{2^{2}}	2^{2^{2}}
+61	formula-061.html	x_1 + x_2 + x_3	x_{1}+x_{2}+x_{3}
+62	formula-062.html	a_{n}^{2}	a_{n}^{2}
+63	formula-063.html	Omega + omega	Ω+ω
+64	formula-064.html	epsilon + varepsilon	ε+ε
+65	formula-065.html	frac{lim_{x to 0} x}{2}	(lim_{x→0}x)/(2)
+66	formula-066.html	frac{int_0^1 x dx + 1}{2}	(∫_{0}^{1}xdx+1)/(2)
+67	formula-067.html	lim_{x to 0} lim_{y to 0} x + y	lim_{x→0}lim_{y→0}x+y
+68	formula-068.html	frac{a}{b} cdot frac{c}{d}	(a)/(b)⋅(c)/(d)
+69	formula-069.html	x^{frac{1}{2}}	x^{(1)/(2)}
+70	formula-070.html	x_{a+1}	x_{a+1}
+71	formula-071.html	sqrt{x^2 + y^2}	sqrt(x^{2}+y^{2})
+72	formula-072.html	frac{x}{y}^{2}	(x)/(y)^{2}
+73	formula-073.html	sqrt{x}^{2}	sqrt(x)^{2}
+74	formula-074.html	sin(x)^2	sin(x)^{2}
+75	formula-075.html	frac{sin(x)}{cos(x)}	(sin(x))/(cos(x))
+76	formula-076.html	sum_{n=1}^{N} frac{1}{n}	∑_{n=1}^{N}(1)/(n)
+77	formula-077.html	prod x	∏x
+78	formula-078.html	lim x	limx
+79	formula-079.html	int_{a}^{b} f(x) dx	∫_{a}^{b}f(x)dx
+80	formula-080.html	100 a + 20 b + 7	100a+20b+7
+81	formula-081.html	x_{1}^{2} + y_{2}	x_{1}^{2}+y_{2}
+82	formula-082.html	(a + b)^{n+1}	(a+b)^{n+1}
+83	formula-083.html	frac{1}{x + frac{1}{y}}	(1)/(x+(1)/(y))
+84	formula-084.html	bar{x + y}	x+y
+85	formula-085.html	vec{frac{a}{b}}	(a)/(b)
+86	formula-086.html	abs{frac{a}{b}}	|(a)/(b)|
+87	formula-087.html	[x](y)	[x](y)
+88	formula-088.html	x < 1	x<1
+89	formula-089.html	x > 1	x>1
+90	formula-090.html	2(x + 1)	2(x+1)
+91	formula-091.html	sin x + cos y	sinx+cosy
+92	formula-092.html	ln(x) + log(y) + exp(z)	ln(x)+log(y)+exp(z)
+93	formula-093.html	frac{x^2}{2} + frac{y^2}{3} = 1	(x^{2})/(2)+(y^{2})/(3)=1
+94	formula-094.html	int_{-infty}^{infty} e^{-x^2/2} dx	∫_{−∞}^{∞}e^{−(x^{2})/(2)}dx
+95	formula-095.html	norm{x}	‖x‖
+96	formula-096.html	floor{x+1}	⌊x+1⌋
+97	formula-097.html	ceil{y}	⌈y⌉
+98	formula-098.html	norm{vec{a}}	‖a‖
+99	formula-099.html	floor{frac{a}{b}}	⌊(a)/(b)⌋
+100	formula-100.html	dot{x}	x
+101	formula-101.html	ddot{a}	a
+102	formula-102.html	dddot{b}	b
+103	formula-103.html	acute{a}	a
+104	formula-104.html	grave{a}	a
+105	formula-105.html	check{a}	a
+106	formula-106.html	breve{a}	a
+107	formula-107.html	dot{frac{a}{b}}	(a)/(b)
+108	formula-108.html	ddot{}	
+109	formula-109.html	breve{}	
+110	formula-110.html	iiint_V f dv	∭_{V}fdv
+111	formula-111.html	oiint_S f ds	∯_{S}fds
+112	formula-112.html	oiiint_{}^{} f	∰_{}^{}f
+113	formula-113.html	coprod_{i=1}^{n} A_i	∐_{i=1}^{n}A_{i}
+114	formula-114.html	bigcup_{i=1}^{n} A_i	∪_{i=1}^{n}A_{i}
+115	formula-115.html	bigcap_i A_i	∩_{i}A_{i}
+116	formula-116.html	max_{x to 0} f(x)	max_{x→0}f(x)
+117	formula-117.html	min_{x in [a, b]} f(x)	min_{x∈[a,b]}f(x)
+118	formula-118.html	sup_{n} x_n	sup_{n}x_{n}
+119	formula-119.html	inf_{} f(x)	inff(x)
+120	formula-120.html	max	max
+121	formula-121.html	lim	lim
+122	formula-122.html	lim_{x to 0} max_{y} frac{sin(x)}{y}	lim_{x→0}max_{y}(sin(x))/(y)
+123	formula-123.html	log_2(x)	log_{2}(x)
+124	formula-124.html	log_{a+b}(x + 1)	log_{a+b}(x+1)
+125	formula-125.html	tan(x) + exp(y) + ln(z)	tan(x)+exp(y)+ln(z)
+126	formula-126.html	sin()	sin()
+127	formula-127.html	pmatrix{a, b; c, d}	(a, b; c, d)
+128	formula-128.html	vmatrix{1, 2; 3, 4}	|1, 2; 3, 4|
+129	formula-129.html	bmatrix{, ; , }	[, ; , ]
+130	formula-130.html	matrix{x, y}	x, y
+131	formula-131.html	pmatrix{a, b, c; d, e, f; g, h, i}	(a, b, c; d, e, f; g, h, i)
+132	formula-132.html	pmatrix{frac{}{}, x^2; sqrt{y}, int_0^1 f dx}	(()/(), x^{2}; sqrt(y), ∫_{0}^{1}fdx)
+133	formula-133.html	pmatrix{a + b; c}	(a+b; c)
+134	formula-134.html	Bmatrix{x; y}	{x; y}
+135	formula-135.html	A pmatrix{a, b; c, d} + 1	A(a, b; c, d)+1
+136	formula-136.html	frac{pmatrix{a, b; c, d}}{2}	((a, b; c, d))/(2)
+137	formula-137.html	vmatrix{norm{x}, floor{y}; ceil{z}, dot{w}}	|‖x‖, ⌊y⌋; ⌈z⌉, w|
+138	formula-138.html	()_{i}	()_{i}
+139	formula-139.html	()^{2}	()^{2}
+140	formula-140.html	()_{i}^{2}	()_{i}^{2}
