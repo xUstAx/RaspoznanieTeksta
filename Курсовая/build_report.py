@@ -26,7 +26,7 @@ if HERE not in sys.path:
 
 import facts            # noqa: E402
 import make_figures    # noqa: E402
-from report_kit import Report, read_lines   # noqa: E402
+from report_kit import Report, SERIF, embed_fonts, unify_fonts, read_lines   # noqa: E402
 
 OUT_FULL = os.path.join(HERE, "Пояснительная_записка_полная.docx")
 OUT_SHORT = os.path.join(HERE, "Пояснительная_записка_короткая.docx")
@@ -45,6 +45,7 @@ def build(module, out, title):
     r = new_report()
     module.build(r)
     r.save(out, title)
+    embed_fonts(out, SERIF)      # шрифт внутри файла: Word покажет его и без установки в системе
     print("собрано:", os.path.basename(out))
     for name, a, b in r.listings_log:
         print("   листинг %s: строки %d–%d (%d)" % (name, a, b, b - a + 1))
@@ -144,6 +145,8 @@ def main():
                                        "«%s» (короткая версия)" % facts.DISCIPLINE)):
         build(module, out, title)
         results[os.path.basename(out)] = finalize(out)
+        if results[os.path.basename(out)]:
+            unify_fonts(out, SERIF)   # Word при пересохранении подмешивает шрифты темы — убираем
     write_listing_md()
     for name, info in results.items():
         if info:
