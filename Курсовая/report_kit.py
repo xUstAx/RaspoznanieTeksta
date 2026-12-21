@@ -3,12 +3,14 @@
 Шаблон открывается как есть: styles.xml, numbering.xml, колонтитул и параметры
 страницы остаются от образца, из document.xml берутся 30 абзацев титульного
 листа. Остальной текст собирается стилями, определёнными здесь (все —
-Times New Roman 14, интервал 1,5, абзац 360 twips, как в образце; код —
-Courier New 9).
+Liberation Serif 14, интервал 1,5, абзац 360 twips, как в образце). Тот же
+шрифт у кода: вставки кода — 12 пт в одноячеечной таблице с подписью
+«Таблица N – …» (общая нумерация с таблицами), полный листинг в приложении — 10 пт.
 """
 import copy
 import os
 import re
+import zipfile
 
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
@@ -18,11 +20,13 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Emu
 from PIL import Image
 
-TNR = "Times New Roman"
-COURIER = "Courier New"
+SERIF = "Liberation Serif"
+# имена шрифтов образца, которые заменяются на SERIF во всех частях docx (styles, numbering, theme, титул)
+OLD_FONTS = ("Times New Roman", "Courier New")
 TEXT_W = 9355            # ширина текста в twips: 11906 − 1701 − 850
 BODY_SZ = "28"           # 14 пт в полупунктах
-CODE_SZ = "18"           # 9 пт
+CODE_SZ = "24"           # 12 пт — вставки кода в таблицах, как текст остальных таблиц
+CODE_SMALL_SZ = "20"     # 10 пт — полный листинг в приложении
 EQ_DPI = 300             # разрешение PNG формул из make_figures.py
 
 # порядок дочерних элементов по схеме OOXML (Word строг к порядку)
@@ -41,11 +45,11 @@ TBLPR_ORDER = ["tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBan
 TRPR_ORDER = ["cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter", "cantSplit", "trHeight",
               "tblHeader", "tblCellSpacing", "jc", "hidden"]
 
-FONTS = {"ascii": TNR, "hAnsi": TNR, "cs": TNR, "eastAsia": TNR}
-CODE_FONTS = {"ascii": COURIER, "hAnsi": COURIER, "cs": COURIER, "eastAsia": TNR}
+FONTS = {"ascii": SERIF, "hAnsi": SERIF, "cs": SERIF, "eastAsia": SERIF}
 RPR_BODY = {"rFonts": FONTS, "sz": BODY_SZ, "szCs": BODY_SZ}
 RPR_BOLD = {"rFonts": FONTS, "b": None, "bCs": None, "sz": BODY_SZ, "szCs": BODY_SZ}
-RPR_CODE = {"rFonts": CODE_FONTS, "sz": CODE_SZ, "szCs": CODE_SZ}
+RPR_CODE = {"rFonts": FONTS, "sz": CODE_SZ, "szCs": CODE_SZ}
+RPR_CODE_SMALL = {"rFonts": FONTS, "sz": CODE_SMALL_SZ, "szCs": CODE_SMALL_SZ}
 SPACED = {"spacing": {"before": "0", "after": "0", "line": "240", "lineRule": "exact"}}   # низкий пустой абзац
 
 
@@ -145,6 +149,147 @@ def read_lines(path):
     return lines
 
 
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+THEME_ATTRS = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
+FONT_ATTRS = ("ascii", "hAnsi", "eastAsia", "cs")
+FONT_STYLES = (("Regular", "embedRegular"), ("Bold", "embedBold"),
+               ("Italic", "embedItalic"), ("Bold Italic", "embedBoldItalic"))
+# элементы settings.xml, идущие в схеме после embedTrueTypeFonts (первые из тех, что бывают в файлах Word)
+SETTINGS_LATER = ("embedSystemFonts", "saveSubsetFonts", "saveFormsData", "mirrorMargins", "proofState",
+                  "attachedTemplate", "documentProtection", "defaultTabStop", "autoHyphenation",
+                  "characterSpacingControl", "compat", "docVars", "rsids", "mathPr", "themeFontLang",
+                  "clrSchemeMapping", "shapeDefaults", "decimalSymbol", "listSeparator")
+
+
+def _rewrite_zip(path, parts):
+    """Переписывает docx: parts — {имя части: байты} (новые или заменённые), остальное как было."""
+    tmp = path + ".tmp"
+    with zipfile.ZipFile(path) as zin:
+        names = zin.namelist()
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+            for item in zin.infolist():
+                data = parts.pop(item.filename, None)
+                zout.writestr(item, zin.read(item.filename) if data is None else data)
+            for name, data in parts.items():          # новые части — в конец
+                zout.writestr(name, data)
+    os.replace(tmp, path)
+    return names
+
+
+def unify_fonts(path, font, old=OLD_FONTS):
+    """Один шрифт во всём docx: заменяет шрифты образца, снимает ссылки на шрифты темы
+    (styles, numbering, тема, титул, колонтитулы) и убирает из fontTable неиспользуемые."""
+    def rfonts(m):
+        attrs = dict(re.findall(r"w:(\w+)=\"([^\"]*)\"", m.group(0)))
+        explicit = [a for a in FONT_ATTRS if a in attrs]
+        themed = any(a in attrs for a in THEME_ATTRS)
+        other = all(attrs[a] not in old and attrs[a] != font for a in explicit)
+        if explicit and not themed and other:
+            return m.group(0)                    # другой шрифт целиком (например Symbol) — не трогаем
+        for a in THEME_ATTRS:
+            attrs.pop(a, None)
+        for a in FONT_ATTRS:
+            if attrs.get(a) is None or attrs[a] in old:
+                attrs[a] = font
+        return "<w:rFonts" + "".join(' w:%s="%s"' % (a, attrs[a]) for a in FONT_ATTRS) + "/>"
+
+    with zipfile.ZipFile(path) as zin:
+        texts = {n: zin.read(n).decode("utf-8") for n in zin.namelist() if n.endswith(".xml")}
+    used = set()
+    for name, s in texts.items():
+        s = re.sub(r"<w:rFonts\b[^>]*?/>", rfonts, s)
+        if name == "word/theme/theme1.xml":
+            s = re.sub(r"<a:(?:majorFont|minorFont)>.*?</a:(?:majorFont|minorFont)>",
+                       lambda m: re.sub(r'<a:(latin|ea|cs) [^>]*/>', r'<a:\1 typeface="%s"/>' % font, m.group(0)),
+                       s, flags=re.S)
+            for o in old:                       # шрифты отдельных письменностей в схеме темы
+                s = s.replace('typeface="%s"' % o, 'typeface="%s"' % font)
+        used.update(v for v in re.findall(r'w:(?:ascii|hAnsi|eastAsia|cs)="([^"]+)"', s))
+        texts[name] = s
+    ft = texts.get("word/fontTable.xml")
+    if ft is not None:
+        for o in old:                                   # запись шрифта образца становится записью нашего
+            ft = ft.replace('<w:font w:name="%s"' % o, '<w:font w:name="%s"' % font)
+        if font in used and '<w:font w:name="%s"' % font not in ft:
+            ft = ft.replace("</w:fonts>", '<w:font w:name="%s"><w:charset w:val="00"/><w:family w:val="roman"/>'
+                                       '<w:pitch w:val="variable"/></w:font></w:fonts>' % font)
+        seen = set()
+
+        def keep(m):
+            name = m.group(1)
+            duplicate = name in seen
+            seen.add(name)
+            return m.group(0) if name in used and not duplicate else ""
+
+        ft = re.sub(r"<w:font w:name=\"([^\"]+)\"(?:/>|>.*?</w:font>)", keep, ft, flags=re.S)
+        texts["word/fontTable.xml"] = ft
+    _rewrite_zip(path, {n: s.encode("utf-8") for n, s in texts.items()})
+
+
+def _obfuscate(data, guid):
+    """ECMA-376, 17.8.1: первые 32 байта шрифта XOR с 16-байтовым ключом — GUID без скобок и дефисов, наоборот."""
+    key = bytes.fromhex(guid.strip("{}").replace("-", ""))[::-1]
+    head = bytearray(data[:32])
+    for i in range(32):
+        head[i] ^= key[i % 16]
+    return bytes(head) + data[32:]
+
+
+def embed_fonts(path, font, font_dir=FONT_DIR):
+    """Встраивает четыре начертания шрифта в docx (Word показывает его на компьютере без этого шрифта).
+    Файлы <Семейство>-<Начертание>.ttf берутся из font_dir; нет папки или файлов — ничего не делает."""
+    files = {tag: os.path.join(font_dir, "%s-%s.ttf" % (font.replace(" ", ""), style.replace(" ", "")))
+             for style, tag in FONT_STYLES}
+    if not all(os.path.isfile(f) for f in files.values()):
+        print("шрифты не найдены в %s: встраивание пропущено" % font_dir)
+        return False
+    import uuid
+    with zipfile.ZipFile(path) as zin:
+        texts = {n: zin.read(n).decode("utf-8") for n in zin.namelist() if n.endswith(".xml")}
+    ft = texts["word/fontTable.xml"]
+    rels_name = "word/_rels/fontTable.xml.rels"
+    rels = texts.get(rels_name)
+    if rels is None:
+        rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>')
+    ids = [int(x) for x in re.findall(r'Id="rId(\d+)"', rels)]
+    next_id = max(ids, default=0) + 1
+    parts, embeds = {}, []
+    for i, (style, tag) in enumerate(FONT_STYLES, 1):
+        with open(files[tag], "rb") as f:
+            guid = "{%s}" % str(uuid.uuid4()).upper()
+            parts["word/fonts/font%d.odttf" % i] = _obfuscate(f.read(), guid)
+        embeds.append('<w:%s r:id="rId%d" w:fontKey="%s"/>' % (tag, next_id, guid))
+        rels = rels.replace("</Relationships>",
+                            '<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+                            'relationships/font" Target="fonts/font%d.odttf"/></Relationships>' % (next_id, i))
+        next_id += 1
+    m = re.search(r"<w:font w:name=\"%s\"(/>|>)(.*?)</w:font>|<w:font w:name=\"%s\"/>" % (font, font), ft, re.S)
+    if not m:
+        raise RuntimeError("в fontTable нет шрифта %s" % font)
+    if m.group(1) == "/>":
+        ft = ft[:m.start()] + '<w:font w:name="%s">%s</w:font>' % (font, "".join(embeds)) + ft[m.end():]
+    else:
+        ft = ft[:m.end(2)] + "".join(embeds) + ft[m.end(2):]
+    if "xmlns:r=" not in ft:
+        ft = ft.replace("<w:fonts", '<w:fonts xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"', 1)
+    parts["word/fontTable.xml"] = ft.encode("utf-8")
+    parts[rels_name] = rels.encode("utf-8")
+    ct = texts["[Content_Types].xml"]
+    if 'Extension="odttf"' not in ct:
+        ct = ct.replace("</Types>", '<Default Extension="odttf" '
+                                     'ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/></Types>')
+    parts["[Content_Types].xml"] = ct.encode("utf-8")
+    st = texts["word/settings.xml"]
+    if "<w:embedTrueTypeFonts" not in st:
+        m = re.search(r"<w:(%s)\b" % "|".join(SETTINGS_LATER), st)
+        at = m.start() if m else st.rindex("</w:settings>")
+        st = st[:at] + "<w:embedTrueTypeFonts/>" + st[at:]
+    parts["word/settings.xml"] = st.encode("utf-8")
+    _rewrite_zip(path, parts)
+    return True
+
+
 class Report:
     def __init__(self, template, src_dir, discipline, year, author=("ст.гр.445", "Устименко Е.В."),
                  teacher_lines=None, test_dir=None):
@@ -167,7 +312,7 @@ class Report:
         self.title_elems = [copy.deepcopy(k) for k in kids[:30]]
         for k in kids[:-1]:
             body.remove(k)
-        self.fig_n = self.tab_n = self.lst_n = 0
+        self.fig_n = self.tab_n = 0
         self.keys = {}
         self.listings_log = []
         self._styles()
@@ -194,6 +339,8 @@ class Report:
                                       "ind": {"left": "1271"}, "outlineLvl": "1"}, RPR_BOLD)
         define_style(d, "CodeRU", {"spacing": {"before": "0", "after": "0", "line": "240", "lineRule": "auto"},
                                    "ind": {"left": "340", "hanging": "340"}, "jc": "left"}, RPR_CODE)
+        define_style(d, "CodeSmallRU", {"spacing": {"before": "0", "after": "0", "line": "240", "lineRule": "auto"},
+                                        "ind": {"left": "284", "hanging": "284"}, "jc": "left"}, RPR_CODE_SMALL)
         define_style(d, "CapListRU", {"keepNext": None, "spacing": {"before": "120", "after": "120", "line": "240",
                                                                     "lineRule": "auto"}, "jc": "left"}, RPR_BODY)
         define_style(d, "CapFigRU", {"spacing": {"before": "60", "after": "240", "line": "240", "lineRule": "auto"},
@@ -250,24 +397,26 @@ class Report:
         return number
 
     def _resolve(self):
-        pattern = re.compile(r"\{(fig|tab|lst|eq):([^}]+)\}")
-        words = {"fig": "рисунок", "tab": "таблица", "lst": "листинг"}
+        pattern = re.compile(r"\{(fig|tab|eq):([^}]+)\}")
+        words = {"fig": "рисунок", "tab": "таблица"}
         # «в таблице {tab:…}» → «в таблице 1»: слово уже стоит в нужном падеже, нужен только номер
-        cased = re.compile(r"(\b(?:[Тт]аблиц|[Рр]исун|[Лл]истинг)\w*)\s+(?:таблица|рисунок|листинг) (\d+)")
-        missing = set()
+        cased = re.compile(r"(\b(?:[Тт]аблиц|[Рр]исун)\w*)\s+(?:таблица|рисунок) (\d+)")
+        leftover = re.compile(r"\{[a-z]+:[^}]*\}")
+        missing, unresolved = set(), set()
 
         def sub(m):
             if (m.group(1), m.group(2)) not in self.keys:
                 missing.add(m.group(2))
                 return m.group(0)
             n = self.keys[(m.group(1), m.group(2))]
-            return ("%s %d" % (words[m.group(1)], n)) if m.group(1) in words else "(%s)" % n
+            return ("%s %s" % (words[m.group(1)], n)) if m.group(1) in words else "(%s)" % n
 
         for t in self.doc.element.body.iter(qn("w:t")):
             if t.text and "{" in t.text:
                 t.text = cased.sub(r"\1 \2", pattern.sub(sub, t.text))
-        if missing:
-            raise RuntimeError("в тексте есть ссылки без цели: %s" % sorted(missing))
+                unresolved.update(leftover.findall(t.text))
+        if missing or unresolved:
+            raise RuntimeError("в тексте есть ссылки без цели: %s" % sorted(missing | unresolved))
 
     # ------------------------------------------------------------ титул и оглавление
 
@@ -386,19 +535,25 @@ class Report:
         self._runs(c, "Рисунок %d – %s" % (self.fig_n, caption))
         return self._key("fig", self.fig_n, key)
 
-    def table(self, caption, header, rows, widths_cm, key=None, center_cols=(), size_pt=12):
-        self.tab_n += 1
-        c = self._p()
-        c.style = self.doc.styles["CapListRU"]
-        self._runs(c, "Таблица %d – %s" % (self.tab_n, caption))
-        t = self.doc.add_table(rows=1 + len(rows), cols=len(widths_cm))
+    def _tbl_spec(self, cell_mar):
+        """Свойства таблицы: вся ширина текста, тонкая рамка, фиксированная раскладка."""
         border = {"val": "single", "sz": "4", "space": "0", "color": "auto"}
         borders = [(side, border) for side in ("top", "left", "bottom", "right", "insideH", "insideV")]
-        spec = {"tblW": {"w": str(TEXT_W), "type": "dxa"}, "jc": "center", "tblBorders": borders,
-                "tblLayout": {"type": "fixed"},
-                "tblCellMar": [("top", {"w": "40", "type": "dxa"}), ("left", {"w": "80", "type": "dxa"}),
-                               ("bottom", {"w": "40", "type": "dxa"}), ("right", {"w": "80", "type": "dxa"})]}
-        t._tbl.replace(t._tbl.tblPr, props("w:tblPr", spec, TBLPR_ORDER))
+        return {"tblW": {"w": str(TEXT_W), "type": "dxa"}, "jc": "center", "tblBorders": borders,
+                "tblLayout": {"type": "fixed"}, "tblCellMar": [(side, {"w": str(w), "type": "dxa"})
+                                                                for side, w in cell_mar]}
+
+    def table(self, caption, header, rows, widths_cm, key=None, center_cols=(), size_pt=12, label=None):
+        """label — подпись с номером вне общей нумерации (например «А.1» для таблицы приложения)."""
+        if label is None:
+            self.tab_n += 1
+            label = str(self.tab_n)
+        c = self._p()
+        c.style = self.doc.styles["CapListRU"]
+        self._runs(c, "Таблица %s – %s" % (label, caption))
+        t = self.doc.add_table(rows=1 + len(rows), cols=len(widths_cm))
+        t._tbl.replace(t._tbl.tblPr, props("w:tblPr", self._tbl_spec(
+            [("top", 40), ("left", 80), ("bottom", 40), ("right", 80)]), TBLPR_ORDER))
         for i, w in enumerate(widths_cm):
             t.columns[i].width = Cm(w)
         sz = {"sz": str(size_pt * 2), "szCs": str(size_pt * 2)}
@@ -414,7 +569,7 @@ class Report:
                     para.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 self._runs(para, str(val), extra_rpr=dict(sz, b=None, bCs=None) if ri == 0 else sz)
         self.gap()
-        return self._key("tab", self.tab_n, key)
+        return self._key("tab", label, key)
 
     def equation(self, path, number):
         p = self._p()
@@ -427,19 +582,24 @@ class Report:
         self._runs(p, "(%s)" % number)
         return p
 
-    # ------------------------------------------------------------ листинги
+    # ------------------------------------------------------------ код
 
     def _src(self, name, folder="main"):
         return os.path.join(self.test_dir if folder == "test" else self.src_dir, name)
 
-    def code_lines(self, lines, keep=False):
+    def code_lines(self, lines, keep=False, cell=None, style="CodeRU"):
+        """Строки кода — в теле документа или внутри ячейки cell (вставка в таблице)."""
         n = len(lines)
         for i, ln in enumerate(lines):
             ppr = None
             if keep:
                 ppr = {"keepNext": None, "keepLines": None} if i < n - 1 else {"keepLines": None}
-            p = self._p(ppr=ppr)
-            p.style = self.doc.styles["CodeRU"]
+            if cell is None:
+                p = self._p(ppr=ppr)
+            else:
+                p = cell.paragraphs[0] if i == 0 else cell.add_paragraph()
+                set_ppr(p, ppr)
+            p.style = self.doc.styles[style]
             p.add_run(ln.replace("\t", "    ") if ln.strip() else " ")
 
     def fragment(self, name, start, end, folder="main"):
@@ -456,30 +616,37 @@ class Report:
         return lines[s:e + 1]
 
     def listing_parts(self, caption, parts, key=None):
-        """Листинг из нескольких фрагментов (файл, начало, конец[, main|test]), разделённых пустой строкой."""
-        self.lst_n += 1
+        """Вставка кода: подпись «Таблица N – …» (общая нумерация с таблицами) и одноячеечная
+        таблица с фрагментами (файл, начало, конец[, main|test]), разделёнными пустой строкой."""
+        self.tab_n += 1
         c = self._p()
         c.style = self.doc.styles["CapListRU"]
-        self._runs(c, "Листинг %d – %s" % (self.lst_n, caption))
+        self._runs(c, "Таблица %d – %s" % (self.tab_n, caption))
         lines = []
         for i, part in enumerate(parts):
             if i:
                 lines.append("")
             lines += self.fragment(*part)
-        self.code_lines(lines, keep=len(lines) <= 40)
+        t = self.doc.add_table(rows=1, cols=1)
+        t._tbl.replace(t._tbl.tblPr, props("w:tblPr", self._tbl_spec(
+            [("top", 80), ("left", 113), ("bottom", 80), ("right", 80)]), TBLPR_ORDER))
+        t.columns[0].width = Cm(TEXT_W / 567.0)
+        t.rows[0].cells[0].width = Cm(TEXT_W / 567.0)
+        # короткая вставка не разрывается между страницами; длинная переносится построчно
+        self.code_lines(lines, keep=len(lines) <= 22, cell=t.rows[0].cells[0])
         self.gap()
-        return self._key("lst", self.lst_n, key)
+        return self._key("tab", self.tab_n, key)
 
     def listing(self, caption, name, start, end, key=None, folder="main"):
         return self.listing_parts(caption, [(name, start, end, folder)], key)
 
     def appendix_files(self, letter, files):
-        """Полный листинг: заголовок «А.n Файл …» и все строки файла."""
+        """Полный листинг приложения: заголовок «А.n Файл …» и все строки файла."""
         for i, name in enumerate(files, 1):
             h = self._p()
             h.style = self.doc.styles["FileRU"]
             self._runs(h, "%s.%d Файл %s" % (letter, i, name))
-            self.code_lines(read_lines(self._src(name)))
+            self.code_lines(read_lines(self._src(name)), style="CodeSmallRU")
 
     def listing_composition(self, letter, files, descriptions=None):
         """Строки таблицы «состав листинга»: номер, файл, строк, назначение."""
@@ -503,3 +670,4 @@ class Report:
         cp.comments = ""
         cp.revision = 1
         self.doc.save(path)
+        unify_fonts(path, SERIF)

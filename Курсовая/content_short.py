@@ -84,5 +84,5 @@ def build(b):
         % (len(P["files"]), facts.ru(P["main_lines"])))
     rows = b.listing_composition("А", P["files"], descriptions=facts.ABOUT)
     b.table("Состав листинга", ["Поз.", "Файл", "Строк", "Назначение"], rows,
-            widths_cm=[1.2, 3.9, 1.3, 10.1], center_cols=(0, 2))
+            widths_cm=[1.2, 3.9, 1.3, 10.1], label="А.1", center_cols=(0, 2))
     b.appendix_files("А", P["files"])
