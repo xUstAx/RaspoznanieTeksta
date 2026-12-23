@@ -45,9 +45,9 @@
 | `make_figures.py` | схемы и графики (matplotlib): архитектура, схема сети, распределение ролей, кривая обучения, формулы LSTM |
 | `finalize_word.ps1` | обновляет оглавление и поля настоящим Word (COM), пишет `*.docx.word.txt` — число страниц и оглавление |
 | `fonts/` | Liberation Serif (Regular, Bold, Italic, Bold Italic) и текст лицензии — встраиваются в оба docx |
-| `figures/` | рисунки: сгенерированные (`arch`, `nn_scheme`, `class_dist`, `learning_curve`, `eq_*`, `ribbon_tiles`) и копии снимков окна программы (`screen_*`; оригиналы — в `Конкурс/скриншоты`, эта папка в git не входит) |
+| `figures/` | рисунки: сгенерированные (`arch`, `nn_scheme`, `class_dist`, `learning_curve`, `eq_*`) и снятые программой (`screen_*` — окно, блоки, предпросмотр, тёмная тема, формула крупно, файл PNG; `ribbon_tiles` — плитки и значки) |
 | `nn_metrics/` | замеры нейросети: `NnProbe`, `NnCurve`, `NnExamples` и их результаты (`.tsv`, `nn_report.txt`) |
-| `checks/` | проверки без экрана: `RuCheck` (русские описания), `WordCheck` + `word_check.ps1` (настоящий Word), `FigRibbon` (рисунок плиток ленты) и их результаты |
+| `checks/` | проверки: `RuCheck` (русские описания, без экрана), `WordCheck` + `word_check.ps1` (настоящий Word), `FigWindow` (снимки настоящего окна для рисунков) и их результаты |
 
 ## Пересборка
 
@@ -66,8 +66,8 @@ Word (оглавление строит он). Сборка занимает о�
 
 - автоматически (из `facts.py`): число файлов и строк, классы и число тестов,
   версии библиотек, параметры сети, кривая обучения, примеры обучающих
-  описаний, состав объектов в уравнениях Word, листинги (из `src/`), состав
-  приложения;
+  описаний, состав объектов в уравнениях Word, размер и разрешение файла
+  PNG (`figures/screen_10_png.png`), листинги (из `src/`), состав приложения;
 - руками (`content_*.py`): формулировки, порядок разделов, какие листинги
   показывать, подписи рисунков.
 
@@ -84,12 +84,14 @@ Word (оглавление строит он). Сборка занимает о�
 mvn dependency:build-classpath "-Dmdep.outputFile=target/cp.txt"
 ```
 
-Все пробы лежат в пакете по умолчанию и обращаются к классам программы через
-reflection, поэтому компилируются в отдельный каталог, а не в `target`:
+Пробы лежат в пакете по умолчанию и обращаются к классам программы через
+reflection, поэтому компилируются в отдельный каталог, а не в `target`.
+Исключение — `FigWindow`: он в пакете `formulagen` (ему нужен прямой доступ к
+окну), компилируется отдельно и идёт в конце списка.
 
 ```
 set CP=target/classes;target/test-classes;<содержимое target/cp.txt>
-javac -encoding UTF-8 -cp "%CP%" -d build Курсовая/nn_metrics/*.java Курсовая/checks/*.java
+javac -encoding UTF-8 -cp "%CP%" -d build Курсовая/nn_metrics/*.java Курсовая/checks/RuCheck.java Курсовая/checks/WordCheck.java
 
 java -Xmx3g -cp "build;%CP%" NnProbe Курсовая/nn_metrics      (≈7 мин) словарь, выборки, обучение 2000 × 15, естественные описания
 java -Xmx3g -cp "build;%CP%" NnCurve Курсовая/nn_metrics      (≈2 мин) кривая первой эпохи
@@ -98,8 +100,20 @@ java       -cp "build;%CP%" RuCheck Курсовая/checks           (секу�
 java       -cp "build;%CP%" WordCheck <каталог>               (секунды) HTML-файлы 140 формул и list.tsv
 powershell -NoProfile -ExecutionPolicy Bypass -File Курсовая/checks/word_check.ps1 -Dir <каталог> -Out Курсовая/checks/word_check.tsv
 copy <каталог>\list.tsv Курсовая/checks\word_list.tsv
-java       -cp "build;%CP%" FigRibbon Курсовая/figures/ribbon_tiles.png   рисунок плиток ленты и значков
+javac -encoding UTF-8 -cp "target/classes;<содержимое target/cp.txt>" -d target/figbuild Курсовая/checks/FigWindow.java
+java       -cp "target/figbuild;target/classes;target/libs/*" formulagen.FigWindow <каталог>
 ```
+
+`FigWindow` на несколько секунд показывает настоящее окно (мышь и клавиатуру
+не трогает, пресет и масштаб возвращает на место) и снимает сцену в память —
+без скриншотов экрана. В `<каталог>` получаются `screen_01_window.png`,
+`screen_03_dark.png`, `screen_04_blocks.png`, `screen_08_preview.png`,
+`screen_09_gauss.png`, `ribbon_tiles.png` и `screen_10_png.png` — файл,
+записанный тем же методом, что и кнопка «Сохранить PNG`. Их копируют в
+`Курсовая/figures/`; `screen_07_word.png` (вставка в Word) делается вручную.
+Нужны собранные `target/classes` и `target/libs` (после `mvn package` или
+`Сборка.bat`). Если окно само не закрылось за минуту, снимок прекращается
+с кодом 7 — страховка от зависания.
 
 Скрипты Word запускают отдельный невидимый экземпляр Word и не трогают открытые
 документы: если у пользователя уже открыт Word с документами, скрипт выходит с

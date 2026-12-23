@@ -7,6 +7,7 @@
 import csv
 import os
 import re
+import struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -22,7 +23,7 @@ YEAR = "2026"
 AUTHOR = ("ст.гр.445", "Устименко Е.В.")
 TEACHER_LINES = []          # блок «Проверил» на титуле оставлен пустым: заполняет автор работы
 THEME = "Редактор математических формул"
-ACCESSED = "дата обращения: 20.12.2026"      # день проверки ссылок
+ACCESSED = "дата обращения: 23.12.2026"      # день проверки ссылок
 
 # порядок нумерации — по первому упоминанию в тексте
 SOURCES = [
@@ -35,10 +36,9 @@ SOURCES = [
     "https://www.ecma-international.org/publications-and-standards/standards/ecma-376/ (" + ACCESSED + ").",
     "Mathematical Markup Language (MathML) Version 3.0 : W3C Recommendation 10 November 2010 / W3C. – URL: "
     "https://www.w3.org/TR/MathML3/ (" + ACCESSED + ").",
-    "Java Platform, Standard Edition 17 API Specification : документация Oracle. – URL: "
-    "https://docs.oracle.com/en/java/javase/17/docs/api/ (" + ACCESSED + ").",
-    "Creating a GUI with Swing : руководство Oracle. – URL: "
-    "https://docs.oracle.com/javase/tutorial/uiswing/ (" + ACCESSED + ").",
+    "Java Platform, Standard Edition 25 API Specification : документация Oracle. – URL: "
+    "https://docs.oracle.com/en/java/javase/25/docs/api/ (" + ACCESSED + ").",
+    "JavaFX API Documentation : OpenJFX. – URL: https://openjfx.io/javadoc/ (" + ACCESSED + ").",
     "Apache Maven Project : сайт проекта. – URL: https://maven.apache.org/ (" + ACCESSED + ").",
     "JUnit 5 : сайт проекта. – URL: https://junit.org/junit5/ (" + ACCESSED + ").",
     "FlatLaf – Flat Look and Feel : FormDev Software. – URL: https://www.formdev.com/flatlaf/ ("
@@ -57,13 +57,13 @@ SOURCES = [
 FILES = ["FormulaException.java", "Ast.java", "Lexer.java", "Parser.java", "MathMlGen.java", "LatexGen.java",
          "SynGen.java", "RuGen.java", "FormulaGenerator.java", "RuWords.java", "Tagging.java", "DictTagger.java",
          "NnTagger.java", "DatasetGen.java", "Assembler.java", "RuEngine.java", "Block.java", "Blocks.java",
-         "BlockPanel.java", "RowLayout.java", "Ribbon.java", "TileButton.java", "Icons.java", "WrapLayout.java",
-         "PreviewPanel.java", "Theme.java", "WordBridge.java", "Main.java"]
+         "BlockPanel.java", "Ribbon.java", "TileButton.java", "Icons.java", "FormulaImage.java",
+         "PreviewPanel.java", "Theme.java", "WordBridge.java", "ImageExport.java", "Main.java"]
 
 # назначения файлов для таблицы «состав листинга» (первое предложение Javadoc не всегда говорит о роли)
 ABOUT = {
     "FormulaException.java": "Исключение с понятным сообщением: описание формулы не разобрано.",
-    "Ast.java": "Узлы дерева формулы: 13 записей в закрытом интерфейсе Ast.",
+    "Ast.java": "Узлы дерева формулы: 13 записей в закрытом интерфейсе Ast и общие помощники.",
     "Lexer.java": "Лексер: строку описания превращает в токены, узнаёт имена символов и функций.",
     "Parser.java": "Рекурсивный нисходящий парсер: токены компактного синтаксиса превращает в дерево Ast.",
     "MathMlGen.java": "Генератор Presentation MathML для Word и линейной записи формулы.",
@@ -80,16 +80,16 @@ ABOUT = {
     "RuEngine.java": "Гибридный движок русского разбора: словарь, для незнакомых слов — сеть.",
     "Block.java": "Модель блока: виды, слоты, каталог шаблонов ленты.",
     "Blocks.java": "Перевод «дерево формулы ↔ блоки» в обе стороны.",
-    "BlockPanel.java": "Панель блоков: рамки со слотами, поля, вставка, удаление, перетаскивание.",
-    "RowLayout.java": "Менеджер раскладки: ряды блоков с переносом по ширине панели.",
+    "BlockPanel.java": "Панель блоков на JavaFX: рамки со слотами, поля, вставка, удаление, перетаскивание.",
     "Ribbon.java": "Лента блоков: плитки с рисунками структур, списки видов, палитра «Ещё».",
     "TileButton.java": "Плитка ленты в стиле Office: рисунок, подпись в 1–2 строки, стрелка.",
     "Icons.java": "Рисованные значки: формулы (JLatexMath) и векторные (Java2D) с запасом 2×.",
-    "WrapLayout.java": "Потоковая раскладка ленты с честной высотой и переносом групп.",
+    "FormulaImage.java": "Формула картинкой: рендер JLatexMath в AWT и перевод картинки в JavaFX.",
     "PreviewPanel.java": "Предпросмотр: рисованная формула и подпись — линейная запись.",
-    "Theme.java": "Пресеты оформления (FlatLaf), цвета интерфейса, масштаб и их запоминание.",
+    "Theme.java": "Пресеты оформления, таблица стилей из палитры FlatLaf, масштаб и их запоминание.",
     "WordBridge.java": "Мост в Word: MathML внутри HTML — в буфер обмена и в файл.",
-    "Main.java": "Окно Swing: три представления формулы, режимы, история, масштаб, обучение сети.",
+    "ImageExport.java": "Формула рисунком: файл PNG (300 dpi), рисунок в буфере, запуск Mathcad.",
+    "Main.java": "Окно JavaFX: три представления формулы, режимы, история, масштаб, обучение сети.",
 }
 
 
@@ -122,18 +122,47 @@ def project():
     on_disk = sorted(f for f in os.listdir(SRC) if f.endswith(".java"))
     assert on_disk == sorted(FILES), "состав src/main изменился: %s" % (set(on_disk) ^ set(FILES))
     tests = {}
-    for f in sorted(os.listdir(TEST)):
-        if f.endswith(".java"):
-            tests[f] = len(re.findall(r"@Test\b", "\n".join(read_lines(os.path.join(TEST, f)))))
+    test_files = sorted(f for f in os.listdir(TEST) if f.endswith(".java"))
+    for f in test_files:
+        n = len(re.findall(r"@Test\b", "\n".join(read_lines(os.path.join(TEST, f)))))
+        if n:  # Fx.java — помощник запуска JavaFX без экрана, тестов в нём нет
+            tests[f] = n
     p["tests"] = tests
     p["test_classes"] = len(tests)
     p["tests_total"] = sum(tests.values())
-    p["test_lines"] = sum(len(read_lines(os.path.join(TEST, f))) for f in tests)
+    p["test_files"] = len(test_files)
+    p["test_lines"] = sum(len(read_lines(os.path.join(TEST, f))) for f in test_files)
     pom = open(os.path.join(ROOT, "pom.xml"), encoding="utf-8").read()
     p["versions"] = {k: re.search(r"<artifactId>%s</artifactId>\s*<version>([^<]+)</version>" % k, pom).group(1)
-                     for k in ("junit-jupiter", "deeplearning4j-nn", "jlatexmath", "flatlaf")}
+                     for k in ("junit-jupiter", "deeplearning4j-nn", "jlatexmath", "flatlaf", "javafx-controls")}
     p["java"] = re.search(r"<maven.compiler.release>([^<]+)<", pom).group(1)
+    p["png"] = png_info()
     return p
+
+
+def png_info():
+    """Рисунок figures/screen_10_png.png: ширина и высота (заголовок IHDR) и разрешение
+    (блок pHYs, пикселей на метр). Файл пишет checks/FigWindow.java тем же методом, что и кнопка
+    «Сохранить PNG»; если блока pHYs в файле нет, сборка останавливается здесь."""
+    path = os.path.join(FIG, "screen_10_png.png")
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError("%s — не PNG; снимите рисунки заново (Курсовая/README.md)" % path)
+    info = dict(zip(("width", "height"), struct.unpack(">II", data[16:24])))
+    at = 8
+    while at + 12 <= len(data):
+        length, kind = struct.unpack(">I4s", data[at:at + 8])
+        if kind == b"pHYs":
+            x, y, unit = struct.unpack(">IIB", data[at + 8:at + 17])
+            if unit != 1 or x != y:
+                raise RuntimeError("в %s неожиданный блок pHYs" % path)
+            info["per_meter"] = x
+            return info
+        if kind == b"IDAT":
+            break
+        at += 12 + length
+    raise RuntimeError("в %s нет блока pHYs — разрешение рисунка" % path)
 
 
 def nn():
