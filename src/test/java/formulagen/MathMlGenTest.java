@@ -11,14 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Проверки генератора MathML: разбор описания и корректность XML. */
+// проверки генератора MathML: разбор описания и корректность XML
 class MathMlGenTest {
 
     private static String mathMl(String description) {
         return FormulaGenerator.generateMathMl(description);
     }
 
-    /** Сгенерированный MathML обязан быть корректным XML-документом. */
+    // сгенерированный MathML обязан быть корректным XML-документом
     private static void assertWellFormed(String mathMl) {
         assertDoesNotThrow(() -> DocumentBuilderFactory.newInstance()
                 .newDocumentBuilder()

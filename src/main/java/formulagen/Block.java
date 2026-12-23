@@ -4,17 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Блок формулы — узел, из которого складывается формула на правой панели.
- *
- * Блок либо текстовый (буквы, цифры и знаки в одном поле), либо конструкция
- * со слотами — местами для подстановки: у дроби это числитель и знаменатель,
- * у степени — основание и показатель. В слоте лежит последовательность блоков,
- * поэтому формулы вкладываются друг в друга как матрёшки.
- */
+// блок формулы, из таких блоков складывается формула на правой панели
+//
+// блок бывает текстовый (буквы, цифры и знаки в одном поле) или конструкция со
+// слотами, то есть местами куда что-то подставляется: у дроби это числитель и
+// знаменатель, у степени основание и показатель. в слоте лежит цепочка блоков,
+// так что формулы вкладываются друг в друга как матрёшки
 final class Block {
 
-    /** Тип блока; в скобках — название, слот main (куда переходит текст поля) и подписи слотов. */
+    // тип блока; в скобках — название, слот main (куда переходит текст поля) и подписи слотов
     enum Kind {
         TEXT("", -1),
         FRAC("Дробь", 0, "числитель", "знаменатель"),
@@ -33,7 +31,7 @@ final class Block {
         MATRIX("Матрица", -1);
 
         final String title;
-        /** Слот, в который переходит текст поля при добавлении блока (-1 — не берёт текст). */
+        // слот, в который переходит текст поля при добавлении блока (-1 — не берёт текст)
         final int main;
         final String[] slots;
 
@@ -43,16 +41,16 @@ final class Block {
             this.slots = slots;
         }
 
-        /** Интеграл, сумма, произведение или предел: их выражение — весь остаток слота. */
+        // интеграл, сумма, произведение или предел: их выражение — весь остаток слота
         boolean consumesRest() {
             return this == INTEGRAL || this == SUM || this == PROD || this == LIM;
         }
     }
 
-    /** Слот — место подстановки: подпись и последовательность блоков. */
+    // слот — место подстановки: подпись и последовательность блоков
     static final class Slot {
         final String label;
-        /** Простое поле: только текст, блоки в него не кладутся (имя функции и её основание). */
+        // простое поле: только текст, блоки в него не кладутся (имя функции и её основание)
         boolean plain;
         final List<Block> items = new ArrayList<>();
 
@@ -61,13 +59,13 @@ final class Block {
         }
     }
 
-    /** Пункт ленты: группа (как в Word), подпись, LaTeX значка и создаваемый блок. У текстовых пунктов в variant — вставляемый текст. */
+    // пункт ленты: группа (как в Word), подпись, LaTeX значка и создаваемый блок. У текстовых пунктов в variant — вставляемый текст
     record Template(String group, String label, String icon, Kind kind, String variant) {}
 
-    /** Название группы символов на ленте. */
+    // название группы символов на ленте
     static final String SYMBOLS = "Символы";
 
-    /** Структуры ленты: группы в порядке ленты Word; первый пункт группы показан на самой плитке. */
+    // структуры ленты: группы в порядке ленты Word; первый пункт группы показан на самой плитке
     static final List<Template> TEMPLATES = List.of(
             new Template("Дробь", "Дробь", "\\frac{a}{b}", Kind.FRAC, ""),
             new Template("Индекс", "Нижний индекс", "x_{a}", Kind.INDEX, ""),
@@ -140,10 +138,10 @@ final class Block {
                     "\\begin{vmatrix}a & b & c \\\\ d & e & f \\\\ g & h & i\\end{vmatrix}",
                     Kind.MATRIX, "vmatrix 3x3"));
 
-    /** Группы ленты по порядку. */
+    // группы ленты по порядку
     static final List<String> GROUPS = TEMPLATES.stream().map(Template::group).distinct().toList();
 
-    /** Частые символы — на ленте (сетка 2×3); подпись, LaTeX значка и вставляемый текст. */
+    // частые символы — на ленте (сетка 2×3); подпись, LaTeX значка и вставляемый текст
     static final List<Template> SYMBOLS_ON_RIBBON = List.of(
             new Template(SYMBOLS, "плюс-минус", "\\pm", Kind.TEXT, "pm"),
             new Template(SYMBOLS, "умножить", "\\times", Kind.TEXT, "times"),
@@ -152,7 +150,7 @@ final class Block {
             new Template(SYMBOLS, "стрелка", "\\to", Kind.TEXT, "to"),
             new Template(SYMBOLS, "бесконечность", "\\infty", Kind.TEXT, "infty"));
 
-    /** Остальные символы — палитра «Ещё»: знаки, греческие буквы и функции. */
+    // остальные символы — палитра «Ещё»: знаки, греческие буквы и функции
     static final List<Template> MORE_SYMBOLS = List.of(
             new Template("Знаки", "плюс", "+", Kind.TEXT, "+"),
             new Template("Знаки", "минус", "-", Kind.TEXT, "-"),
@@ -216,35 +214,33 @@ final class Block {
             new Template("Функции", "максимум", "\\max", Kind.TEXT, "max"),
             new Template("Функции", "определитель", "\\det", Kind.TEXT, "det"));
 
-    /** Названия акцентов в шапке блока по виду. */
+    // названия акцентов в шапке блока по виду
     private static final Map<String, String> ACCENT_TITLES = Map.ofEntries(
             Map.entry("bar", "Черта сверху"), Map.entry("vec", "Вектор"), Map.entry("hat", "Шляпка"),
             Map.entry("tilde", "Тильда"), Map.entry("dot", "Точка"), Map.entry("ddot", "Две точки"),
             Map.entry("dddot", "Три точки"), Map.entry("acute", "Штрих"), Map.entry("grave", "Гравис"),
             Map.entry("check", "Галочка"), Map.entry("breve", "Бревис"));
 
-    /** Пункт ленты по подписи. */
+    // пункт ленты по подписи
     static Template template(String label) {
         return TEMPLATES.stream().filter(t -> t.label().equals(label)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Нет пункта ленты «" + label + "»"));
     }
 
     final Kind kind;
-    /** Текстовый блок: буквы, цифры и знаки в компактном синтаксисе. */
+    // текстовый блок: буквы, цифры и знаки в компактном синтаксисе
     String text = "";
-    /**
-     * Знак большого оператора, вид акцента или пара скобок ("()", "[]", "{}", "||");
-     * у функции — имя и через «|» основание ("sin", "log|2"); у матрицы — вид
-     * скобок с размером ("pmatrix 2x2"); у предела — операция ("", "max", …).
-     */
+    // знак большого оператора, вид акцента или пара скобок ("()", "[]", "{}", "||");
+    // у функции — имя и через «|» основание ("sin", "log|2"); у матрицы — вид
+    // скобок с размером ("pmatrix 2x2"); у предела — операция ("", "max", …)
     final String variant;
-    /** Скобки: открывающая и закрывающая. */
+    // скобки: открывающая и закрывающая
     final char open;
     final char close;
-    /** Размер матрицы (у остальных блоков 0). */
+    // размер матрицы (у остальных блоков 0)
     final int rows;
     final int cols;
-    /** Слоты с содержимым (у текстового блока пусто); у матрицы каждая клетка — слот. */
+    // слоты с содержимым (у текстового блока пусто); у матрицы каждая клетка — слот
     final List<Slot> slots = new ArrayList<>();
 
     private Block(Kind kind, String variant) {
@@ -291,35 +287,35 @@ final class Block {
         this.cols = c;
     }
 
-    /** Текстовый блок. */
+    // текстовый блок
     static Block text(String text) {
         Block b = new Block(Kind.TEXT, "");
         b.text = text == null ? "" : text;
         return b;
     }
 
-    /** Пустой блок конструкции. */
+    // пустой блок конструкции
     static Block construct(Kind kind, String variant) {
         if (kind == Kind.TEXT) throw new IllegalArgumentException("Текстовый блок создаётся через text(…)");
         return new Block(kind, variant);
     }
 
-    /** Матрица rows×cols; env — имя в записи (pmatrix, bmatrix, Bmatrix, vmatrix, matrix). */
+    // матрица rows×cols; env — имя в записи (pmatrix, bmatrix, Bmatrix, vmatrix, matrix)
     static Block matrix(int rows, int cols, String env) {
         return construct(Kind.MATRIX, env + " " + rows + "x" + cols);
     }
 
-    /** Имя окружения матрицы в записи: pmatrix, bmatrix … (вид скобок матрицы). */
+    // имя окружения матрицы в записи: pmatrix, bmatrix … (вид скобок матрицы)
     String matrixEnv() {
         return variant.trim().split("\\s+")[0];
     }
 
-    /** Выражение большого оператора — слот, в который уходит остаток строки (у предела он первый, у остальных — последний). */
+    // выражение большого оператора — слот, в который уходит остаток строки (у предела он первый, у остальных — последний)
     Block.Slot expression() {
         return slots.get(kind == Kind.LIM ? 0 : slots.size() - 1);
     }
 
-    /** Название блока в шапке. */
+    // название блока в шапке
     String title() {
         return switch (kind) {
             case INTEGRAL -> switch (variant) {
@@ -367,22 +363,20 @@ final class Block {
         };
     }
 
-    /** Пункт ленты → новый блок. */
+    // пункт ленты → новый блок
     static Block from(Template template) {
         return template.kind() == Kind.TEXT ? text(template.variant()) : construct(template.kind(), template.variant());
     }
 
-    /**
-     * Приводит содержимое слота к виду «текст, блок, текст, …, текст»: у каждого
-     * блока есть поле до и после него, а соседние тексты склеиваются.
-     */
+    // приводит содержимое слота к виду «текст, блок, текст, …, текст»: у каждого
+    // блока есть поле до и после него, а соседние тексты склеиваются
     static void normalize(Slot slot) {
         List<Block> normalized = normalized(slot.items);
         slot.items.clear();
         slot.items.addAll(normalized);
     }
 
-    /** То же для списка блоков. */
+    // то же для списка блоков
     static List<Block> normalized(List<Block> items) {
         return alternate(merge(new ArrayList<>(items)));
     }

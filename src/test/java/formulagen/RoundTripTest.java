@@ -8,14 +8,12 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * Круговой обход: одна и та же формула должна пережить перевод в текст
- * (русский и синтаксис) и обратно, а также превращение в блоки и обратно.
- * Формулы сравниваются в каноническом виде — через модель блоков.
- */
+// круговой обход: одна и та же формула должна пережить перевод в текст
+// (русский и синтаксис) и обратно, а также превращение в блоки и обратно.
+// Формулы сравниваются в каноническом виде — через модель блоков
 class RoundTripTest {
 
-    /** Формулы в компактном синтаксисе. */
+    // формулы в компактном синтаксисе
     static final List<String> FORMULAS = List.of(
             "x + 1", "frac{-b pm sqrt{b^2 - 4ac}}{2a}", "frac{frac{a}{b}}{c}", "frac{a}{frac{b}{c}}",
             "root{3}{x}", "root{n+1}{x^2}", "(x+1)^2", "x_1^2", "x_{i+1}", "a^{n+1}", "sqrt{frac{a}{b}}",
@@ -59,7 +57,7 @@ class RoundTripTest {
         return engine.parse(text);
     }
 
-    /** Канонический вид формулы: через блоки и обратно. */
+    // канонический вид формулы: через блоки и обратно
     static Ast.Row canon(Ast.Row formula) {
         return Blocks.formula(Blocks.of(formula));
     }
@@ -100,7 +98,7 @@ class RoundTripTest {
         assertEquals(List.of(), broken);
     }
 
-    /** Блоки без потерь: формула → блоки → формула → блоки → формула даёт одно и то же. */
+    // блоки без потерь: формула → блоки → формула → блоки → формула даёт одно и то же
     @Test
     void блоки_не_теряют_формулу() {
         List<String> broken = new ArrayList<>();
@@ -112,7 +110,7 @@ class RoundTripTest {
         assertEquals(List.of(), broken);
     }
 
-    /** Случайные формулы: 2000 деревьев разного устройства проходят тот же круг. */
+    // случайные формулы: 2000 деревьев разного устройства проходят тот же круг
     @Test
     void случайные_формулы_проходят_круг() {
         Random random = new Random(20261213L);
@@ -161,7 +159,7 @@ class RoundTripTest {
         return Parser.parse(OPS[random.nextInt(OPS.length)]).items().get(0);
     }
 
-    /** Случайный узел глубины не больше depth (им же пользуются проверки перестановки блоков). */
+    // случайный узел глубины не больше depth (им же пользуются проверки перестановки блоков)
     static Ast randomNode(Random random, int depth) {
         if (depth <= 0 || random.nextInt(4) == 0) return leaf(random);
         Ast a = randomArg(random);
@@ -194,7 +192,7 @@ class RoundTripTest {
         };
     }
 
-    /** Матрица 1–2 × 1–3 с пустыми и непустыми клетками в любых скобках или без них. */
+    // матрица 1–2 × 1–3 с пустыми и непустыми клетками в любых скобках или без них
     private static Ast.Matrix randomMatrix(Random random) {
         List<List<Ast>> table = new ArrayList<>();
         for (int r = 1 + random.nextInt(2); r > 0; r--) {
@@ -219,7 +217,7 @@ class RoundTripTest {
         });
     }
 
-    /** Большой оператор с пределами и выражением. */
+    // большой оператор с пределами и выражением
     private static Ast bigOp(Random random, Ast a, Ast b) {
         Ast sign = new Ast.BigOp(SIGNS[random.nextInt(SIGNS.length)], null, null, false);
         Ast lower = random.nextInt(3) == 0 ? null : a;
@@ -228,7 +226,7 @@ class RoundTripTest {
         return new Ast.Row(new ArrayList<>(List.of(head, randomNode(random, 1), op(random), randomNode(random, 1))));
     }
 
-    /** Аргумент конструкции: лист, несколько элементов или группа в скобках. */
+    // аргумент конструкции: лист, несколько элементов или группа в скобках
     private static Ast randomArg(Random random) {
         return switch (random.nextInt(3)) {
             case 0 -> leaf(random);

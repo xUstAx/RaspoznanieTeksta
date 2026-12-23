@@ -9,11 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Проверки разбора русских описаний (словарный режим).
- * Формулы сверяем с записью в компактном синтаксисе — после канонического
- * приведения через модель блоков; часть проверок — по MathML.
- */
+// проверки разбора русских описаний (словарный режим).
+// Формулы сверяем с записью в компактном синтаксисе — после канонического
+// приведения через модель блоков; часть проверок — по MathML
 class RuEngineTest {
 
     private static String mathMlOf(String description) {
@@ -30,7 +28,7 @@ class RuEngineTest {
         }
     }
 
-    /** Русское описание даёт ту же формулу, что и запись в синтаксисе. */
+    // русское описание даёт ту же формулу, что и запись в синтаксисе
     private static void assertSameFormula(String syntax, String description) {
         assertEquals(RoundTripTest.canon(Parser.parse(syntax)), RoundTripTest.canon(russian(description)),
                 "не та формула для «" + description + "»");
@@ -42,7 +40,7 @@ class RuEngineTest {
         return engine.parse(description);
     }
 
-    /** Сеть обучена на словаре RuWords: число слов и ролей менять нельзя, иначе сохранённая модель не загрузится. */
+    // сеть обучена на словаре RuWords: число слов и ролей менять нельзя, иначе сохранённая модель не загрузится
     @Test
     void словарь_для_сети_не_меняется() {
         assertEquals(19, RuWords.Tag.values().length);

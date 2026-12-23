@@ -5,17 +5,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * Лексер текстового описания формулы.
- *
- * Разбирает входную строку на токены: числа, имена (переменные, греческие
- * буквы, функции, ключевые слова), операторы и скобки. Греческие буквы
- * и символы узнаются по именам (alpha, pi, infty, to, le, ...) с выбором
- * самого длинного совпадения в каждой позиции.
- */
+// лексер текстового описания: режет строку на токены — числа, имена (переменные,
+// греческие буквы, функции, ключевые слова), операторы и скобки. греческие буквы
+// и символы узнаются по имени (alpha, pi, infty, to, le ...) причём берётся самое
+// длинное совпадение в позиции
 final class Lexer {
 
-    /** Тип токена. */
+    // тип токена
     enum Kind { NUM, NAME, OPER, CARET, UNDERSCORE, LBRACE, RBRACE, LPAREN, RPAREN, LBRACK, RBRACK }
 
     record Token(Kind kind, String text, int pos) {}
@@ -39,10 +35,10 @@ final class Lexer {
             Map.entry("bigcap", "\u2229"));  // ∩
     static final String LIM = "lim";
 
-    /** Операции, у которых условие пишется под знаком: lim и max/min/sup/inf (те же имена — в FUNCS). */
+    // операции, у которых условие пишется под знаком: lim и max/min/sup/inf (те же имена — в FUNCS)
     static final List<String> UNDER_OPS = List.of("max", "min", "sup", "inf");
 
-    /** Все ключевые слова сразу: для выбора самого длинного совпадения. */
+    // все ключевые слова сразу: для выбора самого длинного совпадения
     private static final TreeMap<String, String> ALL_KEYWORDS = new TreeMap<>();
 
     static {
@@ -139,7 +135,7 @@ final class Lexer {
         return Map.copyOf(m);
     }
 
-    /** Разбирает входную строку на список токенов. Бросает FormulaException. */
+    // разбирает входную строку на список токенов. бросает FormulaException
     static List<Token> tokenize(String src) {
         List<Token> out = new ArrayList<>();
         int i = 0;
@@ -204,18 +200,14 @@ final class Lexer {
         return out;
     }
 
-    /** Самое длинное ключевое слово, начинающееся на позиции from, или null. */
+    // самое длинное ключевое слово, начинающееся на позиции from, или null
     static String longestKeyword(String src, int from) {
-        String best = null;
-        // перебираем все возможные длины от длинных к коротким
-        for (int len = Math.min(10, src.length() - from); len >= 2; len--) {
+        // от длинных к коротким (10 — длина самого длинного слова, varepsilon)
+        for (int len = Math.min(10, src.length() - from); len >= 1; len--) {
             String cand = src.substring(from, from + len);
-            if (ALL_KEYWORDS.containsKey(cand)) { best = cand; break; }
+            if (ALL_KEYWORDS.containsKey(cand)) return cand;
         }
-        if (best == null && ALL_KEYWORDS.containsKey(src.substring(from, from + 1))) {
-            best = src.substring(from, from + 1);
-        }
-        return best;
+        return null;
     }
 
     private Lexer() {}

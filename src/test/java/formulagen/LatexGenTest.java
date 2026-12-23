@@ -14,14 +14,14 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Проверки генератора LaTeX и того, что его результат действительно рисуется. */
+// проверки генератора LaTeX и того, что его результат действительно рисуется
 class LatexGenTest {
 
     private static String latex(String description) {
         return LatexGen.toLatex(Parser.parse(description));
     }
 
-    /** Рисует строку LaTeX в память (без экрана) и считает непустые пиксели. */
+    // рисует строку LaTeX в память (без экрана) и считает непустые пиксели
     static long ink(String latex) {
         TeXIcon icon = new TeXFormula(latex).createTeXIcon(TeXConstants.STYLE_DISPLAY, 30f);
         icon.setForeground(Color.BLACK);
@@ -76,7 +76,7 @@ class LatexGenTest {
         assertTrue(ink(latex("sqrt{}")) > 0);
     }
 
-    /** Всё, что умеет выдавать лексер (функции, символы, греческие, большие операции), должно рисоваться. */
+    // всё, что умеет выдавать лексер (функции, символы, греческие, большие операции), должно рисоваться
     @Test
     void все_имена_лексера_рисуются() {
         List<String> broken = new ArrayList<>();
@@ -106,7 +106,7 @@ class LatexGenTest {
         }
     }
 
-    /** Русские описания тоже должны рисоваться — в том числе сумма без пределов. */
+    // русские описания тоже должны рисоваться — в том числе сумма без пределов
     @Test
     void русские_описания_рисуются() {
         RuEngine ru = new RuEngine();
@@ -124,7 +124,7 @@ class LatexGenTest {
         }
     }
 
-    /** Узлы с пустыми или отсутствующими частями не должны давать пустых команд. */
+    // узлы с пустыми или отсутствующими частями не должны давать пустых команд
     @Test
     void пустые_узлы_не_ломают_latex() {
         assertEquals("", LatexGen.toLatex(new Ast.Row(List.of(

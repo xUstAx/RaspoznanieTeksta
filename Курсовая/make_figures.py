@@ -2,7 +2,7 @@
 
 Запуск: zcode-python -I make_figures.py
 Результат — PNG в папке figures/ рядом с этим файлом. Снимки окна
-(screen_*.png) сюда копируются из Конкурс/скриншоты, здесь не создаются.
+(screen_*.png, ribbon_tiles.png) сюда снимает checks/FigWindow.java.
 """
 import csv
 import os
@@ -122,7 +122,7 @@ def arch_diagram():
     # ядро
     b.box(53, 17, 21, 16, "Ast —\nдерево\nформулы", FILL_CORE, fontsize=9.5, bold=True)
     # выходы
-    b.box(79, 35, 20, 11, "LatexGen →\nPreviewPanel\n(JLatexMath)", FILL_OUT)
+    b.box(79, 35, 20, 11, "LatexGen →\nпредпросмотр, PNG\n(JLatexMath)", FILL_OUT)
     b.box(79, 19.5, 20, 11, "MathMlGen →\nWordBridge → Word", FILL_OUT)
     b.box(79, 2, 20, 13, "SynGen, RuGen →\nтекст описания", FILL_OUT)
     # стрелки

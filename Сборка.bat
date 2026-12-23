@@ -19,7 +19,7 @@ if not defined MVN (
     exit /b 1
 )
 
-rem ---- JAVA_HOME for Maven: any JDK 17+ ----
+rem ---- JAVA_HOME for Maven: any JDK 25+ ----
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\javac.exe" goto :javahome_ok
 set "JAVA_HOME="
 for /d %%D in ("%USERPROFILE%\.jdks\*") do (

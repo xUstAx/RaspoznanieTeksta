@@ -1,21 +1,19 @@
 package formulagen;
 
-/**
- * Публичный фасад генератора: текстовое описание → разбор → MathML → Word.
- */
+// публичный фасад генератора: текстовое описание → разбор → MathML → Word
 public final class FormulaGenerator {
 
-    /** Описание в компактном синтаксисе → AST формулы. Бросает FormulaException. */
+    // описание в компактном синтаксисе → AST формулы. бросает FormulaException
     public static Ast.Row parse(String description) {
         return Parser.parse(description);
     }
 
-    /** Описание формулы → документ MathML. Бросает FormulaException. */
+    // описание формулы → документ MathML. бросает FormulaException
     public static String generateMathMl(String description) {
         return MathMlGen.fromDescription(description);
     }
 
-    /** Описание формулы → линейная запись (для текстового буфера обмена). */
+    // описание формулы → линейная запись (для текстового буфера обмена)
     public static String generateLinear(String description) {
         return MathMlGen.toLinear(Parser.parse(description));
     }
@@ -36,7 +34,7 @@ public final class FormulaGenerator {
         return WordBridge.openInWord(generateMathMl(description));
     }
 
-    /** Файл офисного конвертера MathML → OMML; null, если Office не найден. */
+    // файл офисного конвертера MathML → OMML; null, если Office не найден
     public static java.nio.file.Path wordConverterPath() {
         return WordBridge.findMml2OmmlXsl();
     }

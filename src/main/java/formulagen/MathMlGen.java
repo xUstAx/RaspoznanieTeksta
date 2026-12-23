@@ -3,22 +3,19 @@ package formulagen;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Генератор Presentation MathML из AST формулы.
- *
- * Выдаёт <math xmlns="http://www.w3.org/1998/Math/MathML">…</math> в тех видах
- * записи, из которых Word (и офисный конвертер MML2OMML.XSL) собирает родные
- * объекты уравнения: скобка — <mfenced>, функция — имя + знак применения +
- * аргумент, пределы больших операторов — msub/msup, условие снизу — munder,
- * матрица — mtable. Пустое поле — пустой <mrow/>: Word показывает на его месте
- * рамку-заполнитель.
- */
+// дерево формулы -> Presentation MathML, оно идёт в Word (через буфер или файл)
+//
+// запись сделана так чтоб Word собирал из неё свои родные объекты уравнения:
+// скобка это mfenced, функция это имя + знак применения + аргумент, у больших
+// операторов пределы в msub/msup, условие снизу в munder, матрица в mtable.
+// пустое поле это пустой <mrow/>, Word рисует на его месте рамку-заглушку.
+// отсюда же берётся линейная запись формулы для буфера обмена
 public final class MathMlGen {
 
-    /** Невидимый знак «применение функции»: по нему конвертер собирает объект «Функция» Word. */
+    // невидимый знак «применение функции»: по нему Word собирает объект «Функция»
     private static final String FUNC_APPLY = "\u2061";
 
-    /** Значок над выражением для каждого акцента. */
+    // значок над выражением для каждого акцента
     private static final Map<String, String> ACCENTS = Map.ofEntries(
             Map.entry("bar", "\u00AF"),      // ¯ черта
             Map.entry("vec", "\u2192"),      // → вектор
@@ -32,52 +29,42 @@ public final class MathMlGen {
             Map.entry("check", "\u02C7"),    // ˇ галочка
             Map.entry("breve", "\u02D8"));   // ˘ бревис
 
-    /** Полный документ MathML для строки формулы. */
+    // полный документ MathML для строки формулы
     public static String toMathMl(Ast.Row row) {
-        return "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">"
-                + gen(row) + "</math>";
+        return "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">" + gen(row) + "</math>";
     }
 
-    /** Разбор текстового описания + генерация MathML одним вызовом. */
+    // разбор текстового описания + генерация MathML одним вызовом
     public static String fromDescription(String description) {
         return toMathMl(Parser.parse(description));
     }
 
-    // --- генерация по узлам ---
-
     private static String gen(Ast node) {
-        if (node instanceof Ast.Row r) return genRow(r);
-        if (node instanceof Ast.Num n) return tag("mn", esc(n.text()));
-        if (node instanceof Ast.Ident id) {
-            return tag("mi", esc(id.unicode()));
-        }
-        if (node instanceof Ast.Func f) {
-            return "<mi mathvariant=\"normal\">" + esc(f.name()) + "</mi>";
-        }
-        if (node instanceof Ast.Oper op) return tag("mo", esc(op.unicode()));
-        if (node instanceof Ast.Frac f) {
-            return "<mfrac>" + gen(f.num()) + gen(f.den()) + "</mfrac>";
-        }
-        if (node instanceof Ast.Sqrt s) return "<msqrt>" + gen(s.arg()) + "</msqrt>";
-        if (node instanceof Ast.Root r) {
-            return "<mroot>" + gen(r.arg()) + gen(r.index()) + "</mroot>";
-        }
-        if (node instanceof Ast.Group g) return fenced(g.open(), g.inner(), g.close());
-        if (node instanceof Ast.Matrix m) return genMatrix(m);
-        if (node instanceof Ast.Script s) return genScript(s);
-        if (node instanceof Ast.BigOp b) return genBigOp(b);
-        if (node instanceof Ast.Accent a) return genAccent(a);
-        throw new IllegalStateException("Неизвестный узел AST: " + node.getClass());
+        return switch (node) {
+            case Ast.Row r -> genRow(r);
+            case Ast.Num n -> tag("mn", esc(n.text()));
+            case Ast.Ident id -> tag("mi", esc(id.unicode()));
+            case Ast.Func f -> "<mi mathvariant=\"normal\">" + esc(f.name()) + "</mi>";
+            case Ast.Oper op -> tag("mo", esc(op.unicode()));
+            case Ast.Frac f -> "<mfrac>" + gen(f.num()) + gen(f.den()) + "</mfrac>";
+            case Ast.Sqrt s -> "<msqrt>" + gen(s.arg()) + "</msqrt>";
+            case Ast.Root r -> "<mroot>" + gen(r.arg()) + gen(r.index()) + "</mroot>";
+            case Ast.Group g -> fenced(g.open(), g.inner(), g.close());
+            case Ast.Matrix m -> genMatrix(m);
+            case Ast.Script s -> scripts(gen(s.base()), s.sub(), s.sup());
+            case Ast.BigOp b -> genBigOp(b);
+            case Ast.Accent a -> "<mover accent=\"true\">" + gen(a.arg()) + tag("mo", mark(a.kind())) + "</mover>";
+        };
     }
 
-    /** Строка элементов; пустая строка — пустой <mrow/> (пустое поле-заполнитель). */
+    // строка элементов; пустая строка — пустой <mrow/> (пустое поле-заполнитель)
     private static String genRow(Ast.Row row) {
         List<Ast> items = row.items();
         if (items.isEmpty()) return "<mrow/>";
         boolean wrap = items.size() > 1;
         StringBuilder sb = new StringBuilder(wrap ? "<mrow>" : "");
         for (int i = 0; i < items.size(); i++) {
-            // за интегралом, суммой и произведением остаток строки — одно целое: конвертер
+            // за интегралом, суммой и произведением остаток строки — одно целое: Word
             // делает его телом большого оператора, как в блоке «выражение»
             if (i > 0 && nary(items.get(i - 1)) && i < items.size() - 1) {
                 sb.append(gen(new Ast.Row(items.subList(i, items.size()))));
@@ -93,16 +80,13 @@ public final class MathMlGen {
         return wrap ? sb.append("</mrow>").toString() : sb.toString();
     }
 
-    /**
-     * Интеграл, сумма, произведение — с пределами или без: у них в Word есть тело.
-     * Пределы сбоку лежат не в самом знаке, а в узле индекса над ним.
-     */
+    // интеграл, сумма, произведение (может быть с пределами): у них в Word есть тело
     private static boolean nary(Ast node) {
-        if (node instanceof Ast.Script s) node = s.base();
-        return node instanceof Ast.BigOp b && !b.under();
+        Ast base = node instanceof Ast.Script s ? s.base() : node;
+        return base instanceof Ast.BigOp b && !b.under();
     }
 
-    /** Имя функции (может быть с индексом: log₂) и сразу за ним аргумент в круглых скобках. */
+    // имя функции (может быть с индексом: log₂) и сразу за ним аргумент в круглых скобках
     private static boolean call(List<Ast> items, int i) {
         if (i + 1 >= items.size() || !(items.get(i + 1) instanceof Ast.Group g) || g.open() != '(') return false;
         Ast head = items.get(i);
@@ -115,42 +99,33 @@ public final class MathMlGen {
                 + fenced('(', args.inner(), ')') + "</mrow>";
     }
 
-    private static String genScript(Ast.Script s) {
-        String base = gen(s.base());
-        if (s.sub() != null && s.sup() != null) {
-            return "<msubsup>" + base + gen(s.sub()) + gen(s.sup()) + "</msubsup>";
-        }
-        if (s.sub() != null) return "<msub>" + base + gen(s.sub()) + "</msub>";
-        return "<msup>" + base + gen(s.sup()) + "</msup>";
+    // знак с нижним и верхним индексом (или с одним из них)
+    private static String scripts(String base, Ast sub, Ast sup) {
+        if (sub != null && sup != null) return "<msubsup>" + base + gen(sub) + gen(sup) + "</msubsup>";
+        if (sub != null) return "<msub>" + base + gen(sub) + "</msub>";
+        return sup == null ? base : "<msup>" + base + gen(sup) + "</msup>";
     }
 
     private static String genBigOp(Ast.BigOp b) {
         String sign = tag("mo", esc(b.unicode()));
-        if (b.under()) {
-            // lim, max, min, sup, inf: условие снизу — «Предел снизу» Word
-            return b.sub() == null ? sign : "<munder>" + sign + gen(b.sub()) + "</munder>";
-        }
-        if (b.sub() != null && b.sup() != null) {
-            return "<msubsup>" + sign + gen(b.sub()) + gen(b.sup()) + "</msubsup>";
-        }
-        if (b.sub() != null) return "<msub>" + sign + gen(b.sub()) + "</msub>";
-        if (b.sup() != null) return "<msup>" + sign + gen(b.sup()) + "</msup>";
-        return sign;
+        // lim, max, min, sup, inf: условие снизу — «Предел снизу» Word
+        if (b.under()) return b.sub() == null ? sign : "<munder>" + sign + gen(b.sub()) + "</munder>";
+        return scripts(sign, b.sub(), b.sup());
     }
 
-    private static String genAccent(Ast.Accent a) {
-        String mark = ACCENTS.get(a.kind());
-        if (mark == null) throw new IllegalStateException("Неизвестный акцент: " + a.kind());
-        return "<mover accent=\"true\">" + gen(a.arg()) + tag("mo", mark) + "</mover>";
+    private static String mark(String kind) {
+        String mark = ACCENTS.get(kind);
+        if (mark == null) throw new IllegalStateException("Неизвестный акцент: " + kind);
+        return mark;
     }
 
-    /** Выражение в паре скобок: конвертер собирает из него объект «Скобка» Word с полем внутри. */
+    // выражение в паре скобок: Word собирает из него объект «Скобка» с полем внутри
     private static String fenced(char open, Ast inner, char close) {
         return "<mfenced open=\"" + esc(String.valueOf(open)) + "\" close=\""
                 + esc(String.valueOf(close)) + "\">" + gen(inner) + "</mfenced>";
     }
 
-    /** Матрица: таблица клеток в тех же скобках (без скобок — открытый 0). */
+    // матрица: таблица клеток в тех же скобках (без скобок — открытый 0)
     private static String genMatrix(Ast.Matrix m) {
         StringBuilder sb = new StringBuilder("<mrow>");
         if (m.open() != 0) {
@@ -186,7 +161,7 @@ public final class MathMlGen {
         return sb.toString();
     }
 
-    /** Линейная (плоская) запись формулы для текстового буфера обмена. */
+    // линейная (плоская) запись формулы для текстового буфера обмена
     public static String toLinear(Ast.Row row) {
         StringBuilder sb = new StringBuilder();
         linear(row, sb);
@@ -194,74 +169,43 @@ public final class MathMlGen {
     }
 
     private static void linear(Ast node, StringBuilder sb) {
-        if (node instanceof Ast.Row r) {
-            for (Ast item : r.items()) linear(item, sb);
-        } else if (node instanceof Ast.Num n) {
-            sb.append(n.text());
-        } else if (node instanceof Ast.Ident id) {
-            sb.append(id.unicode());
-        } else if (node instanceof Ast.Func f) {
-            sb.append(f.name());
-        } else if (node instanceof Ast.Oper op) {
-            sb.append(op.unicode());
-        } else if (node instanceof Ast.Frac f) {
-            sb.append('(');
-            linear(f.num(), sb);
-            sb.append(")/(");
-            linear(f.den(), sb);
-            sb.append(')');
-        } else if (node instanceof Ast.Sqrt s) {
-            sb.append("sqrt(");
-            linear(s.arg(), sb);
-            sb.append(')');
-        } else if (node instanceof Ast.Root r) {
-            linear(r.arg(), sb);
-            sb.append("^(1/");
-            linear(r.index(), sb);
-            sb.append(')');
-        } else if (node instanceof Ast.Group g) {
-            sb.append(g.open());
-            linear(g.inner(), sb);
-            sb.append(g.close());
-        } else if (node instanceof Ast.Matrix m) {
-            linearMatrix(m, sb);
-        } else if (node instanceof Ast.Script s) {
-            linear(s.base(), sb);
-            if (s.sub() != null) {
-                sb.append('_');
-                linearBraced(s.sub(), sb);
-            }
-            if (s.sup() != null) {
-                sb.append('^');
-                linearBraced(s.sup(), sb);
-            }
-        } else if (node instanceof Ast.BigOp b) {
-            sb.append(b.unicode());
-            if (b.sub() != null) {
-                sb.append('_');
-                linearBraced(b.sub(), sb);
-            }
-            if (b.sup() != null) {
-                sb.append('^');
-                linearBraced(b.sup(), sb);
-            }
-        } else if (node instanceof Ast.Accent a) {
-            linear(a.arg(), sb);
+        switch (node) {
+            case Ast.Row r -> { for (Ast item : r.items()) linear(item, sb); }
+            case Ast.Num n -> sb.append(n.text());
+            case Ast.Ident id -> sb.append(id.unicode());
+            case Ast.Func f -> sb.append(f.name());
+            case Ast.Oper op -> sb.append(op.unicode());
+            case Ast.Frac f -> { sb.append('('); linear(f.num(), sb); sb.append(")/("); linear(f.den(), sb); sb.append(')'); }
+            case Ast.Sqrt s -> { sb.append("sqrt("); linear(s.arg(), sb); sb.append(')'); }
+            case Ast.Root r -> { linear(r.arg(), sb); sb.append("^(1/"); linear(r.index(), sb); sb.append(')'); }
+            case Ast.Group g -> { sb.append(g.open()); linear(g.inner(), sb); sb.append(g.close()); }
+            case Ast.Matrix m -> sb.append(linearMatrix(m));
+            case Ast.Script s -> { linear(s.base(), sb); linearScripts(s.sub(), s.sup(), sb); }
+            case Ast.BigOp b -> { sb.append(b.unicode()); linearScripts(b.sub(), b.sup(), sb); }
+            case Ast.Accent a -> linear(a.arg(), sb);
         }
     }
 
-    /** Матрица в линейной записи: (a, b; c, d). */
-    private static void linearMatrix(Ast.Matrix m, StringBuilder sb) {
-        if (m.open() != 0) sb.append(m.open());
-        for (int r = 0; r < m.rows().size(); r++) {
-            if (r > 0) sb.append("; ");
-            List<Ast> row = m.rows().get(r);
-            for (int c = 0; c < row.size(); c++) {
-                if (c > 0) sb.append(", ");
-                linear(row.get(c), sb);
-            }
+    // нижний и верхний индекс: _{…}^{…}
+    private static void linearScripts(Ast sub, Ast sup, StringBuilder sb) {
+        if (sub != null) {
+            sb.append('_');
+            linearBraced(sub, sb);
         }
-        if (m.open() != 0) sb.append(m.close());
+        if (sup != null) {
+            sb.append('^');
+            linearBraced(sup, sb);
+        }
+    }
+
+    // матрица в линейной записи: (a, b; c, d)
+    private static String linearMatrix(Ast.Matrix m) {
+        String body = Ast.grid(m, "; ", ", ", cell -> {
+            StringBuilder sb = new StringBuilder();
+            linear(cell, sb);
+            return sb.toString();
+        });
+        return (m.open() == 0 ? "" : "" + m.open()) + body + (m.open() == 0 ? "" : "" + m.close());
     }
 
     private static void linearBraced(Ast node, StringBuilder sb) {

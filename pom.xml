@@ -12,7 +12,8 @@
   <name>Генератор формул для Word по текстовому описанию</name>
 
   <properties>
-    <maven.compiler.release>17</maven.compiler.release>
+    <!-- JavaFX 27 собран под Java 25, на более старых JDK окно не откроется -->
+    <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
 
@@ -48,7 +49,14 @@
       <version>1.0.7</version>
     </dependency>
 
-    <!-- внешний вид -->
+    <!-- окно и его элементы: кнопки, поля, панель блоков -->
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-controls</artifactId>
+      <version>27.0.1.1</version>
+    </dependency>
+
+    <!-- цвета оформления: из палитры FlatLaf (светлая и тёмная) собирается стиль JavaFX -->
     <dependency>
       <groupId>com.formdev</groupId>
       <artifactId>flatlaf</artifactId>

@@ -1,16 +1,13 @@
 package formulagen;
 
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.StackPane;
 import org.scilab.forge.jlatexmath.TeXConstants;
 import org.scilab.forge.jlatexmath.TeXFormula;
 
-import javax.swing.Icon;
-import javax.swing.JComponent;
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Component;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
@@ -21,78 +18,73 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.function.Consumer;
 
-/**
- * Рисованные значки интерфейса: формулы ленты (JLatexMath), шестерёнка,
- * кнопки для Word. Картинка каждого значка заготовлена заранее в двойном
- * размере и сжимается до нужного — значки остаются чёткими при увеличении
- * экрана. Цвета берутся из темы, поэтому значки перерисовываются после
- * смены пресета.
- */
+// рисованные значки интерфейса: формулы ленты (JLatexMath), шестерёнка, кнопки
+// для Word и Mathcad. картинка каждого значка заранее рисуется в двойном размере
+// а потом уменьшается — так на экране с увеличением они остаются чёткими.
+// Цвета берутся из темы, поэтому после смены пресета значки рисуются заново.
+//
+// Рисует по-прежнему AWT (Graphics2D), просто результат уходит в JavaFX
 final class Icons {
 
-    /** Запас чёткости: картинка рисуется во столько раз крупнее логического размера. */
+    // запас чёткости: картинка рисуется во столько раз крупнее своего размера
     private static final int SHARP = 2;
 
-    /** Значок с готовой картинкой; вписан в рамку указанного размера по центру. */
-    static final class Picture implements Icon {
-        private final BufferedImage image;
+    // значок с готовой картинкой; вписан в рамку указанного размера по центру
+    static final class Picture {
+        private final Image image;
         private final int width;
         private final int height;
+        private final double ink;
 
         private Picture(BufferedImage image, int width, int height) {
-            this.image = image;
+            this.image = FormulaImage.toFx(image);
             this.width = width;
             this.height = height;
-        }
-
-        @Override
-        public int getIconWidth() {
-            return width;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return height;
-        }
-
-        /** Тот же рисунок в рамке width×height — все значки ряда встают по одной линии. */
-        public Picture box(int width, int height) {
-            return new Picture(image, width, height);
-        }
-
-        /** Доля закрашенных пикселей: 0 — значок пустой (для проверок без экрана). */
-        double ink() {
             long painted = 0;
             for (int y = 0; y < image.getHeight(); y++) {
                 for (int x = 0; x < image.getWidth(); x++) {
                     if ((image.getRGB(x, y) >>> 24) != 0) painted++;
                 }
             }
-            return (double) painted / ((long) image.getWidth() * image.getHeight());
+            this.ink = (double) painted / ((long) image.getWidth() * image.getHeight());
         }
 
-        @Override
-        public void paintIcon(Component c, Graphics g, int x, int y) {
-            int w = logicalWidth();
-            int h = logicalHeight();
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.drawImage(image, x + (width - w) / 2, y + (height - h) / 2, w, h, null);
-            g2.dispose();
+        // тот же рисунок в рамке width×height — все значки ряда встают по одной линии
+        Picture box(int width, int height) {
+            return new Picture(image, width, height, ink);
         }
 
-        private int logicalWidth() {
-            return (int) Math.ceil(image.getWidth() / (double) SHARP);
+        private Picture(Image image, int width, int height, double ink) {
+            this.image = image;
+            this.width = width;
+            this.height = height;
+            this.ink = ink;
         }
 
-        private int logicalHeight() {
-            return (int) Math.ceil(image.getHeight() / (double) SHARP);
+        // доля закрашенных пикселей: 0 — значок пустой (для проверок без экрана)
+        double ink() {
+            return ink;
+        }
+
+        // сама картинка в двойном размере, до сжатия при показе (нужна для рисунка в записке)
+        Image raw() {
+            return image;
+        }
+
+        // рамка width×height с рисунком по центру
+        StackPane view() {
+            ImageView view = new ImageView(image);
+            view.setFitWidth(Math.ceil(image.getWidth() / SHARP));
+            view.setFitHeight(Math.ceil(image.getHeight() / SHARP));
+            view.setSmooth(true);
+            StackPane box = new StackPane(view);
+            box.setPrefSize(width, height);
+            box.setMinSize(StackPane.USE_PREF_SIZE, StackPane.USE_PREF_SIZE);
+            return box;
         }
     }
 
-    /** Рисует формулу: size — кегль в логических пунктах. */
+    // рисует формулу: size — кегль в логических пунктах
     static Picture tex(String latex, float size) {
         var icon = new TeXFormula(latex).createTeXIcon(TeXConstants.STYLE_DISPLAY, size * SHARP);
         icon.setForeground(Theme.ink());
@@ -104,7 +96,7 @@ final class Icons {
         return new Picture(image, icon.getIconWidth() / SHARP + 1, icon.getIconHeight() / SHARP + 1);
     }
 
-    /** Значок по рисовальщику, работающему в логических координатах width×height. */
+    // значок по рисовальщику, работает в логических координатах width×height
     static Picture vector(int width, int height, Consumer<Graphics2D> painter) {
         BufferedImage image = new BufferedImage(width * SHARP, height * SHARP, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();
@@ -118,7 +110,7 @@ final class Icons {
         return new Picture(image, width, height);
     }
 
-    /** Шестерёнка: зубчатый контур с отверстием посередине. */
+    // шестерёнка: зубчатый контур с отверстием посередине
     static Picture gear(int size) {
         return vector(size, size, g -> {
             double cx = size / 2d - 0.5;
@@ -152,7 +144,7 @@ final class Icons {
         });
     }
 
-    /** «Вставить в Word»: планшет буфера обмена с листом и зажимом. */
+    // «Вставить в Word»: планшет буфера обмена с листом и зажимом
     static Picture paste() {
         return vector(28, 28, g -> {
             g.setColor(new Color(0xC9D3E0));
@@ -169,7 +161,7 @@ final class Icons {
         });
     }
 
-    /** «Открыть в Word»: папка, из которой выглядывает лист. */
+    // «Открыть в Word»: папка, из которой выглядывает лист
     static Picture openWord() {
         return vector(28, 28, g -> {
             g.setColor(Theme.sheet());
@@ -192,7 +184,7 @@ final class Icons {
         });
     }
 
-    /** «Копировать как текст»: два листа — исходный и его копия. */
+    // «Копировать как текст»: два листа — исходный и его копия
     static Picture copyText() {
         return vector(28, 28, g -> {
             g.setColor(Theme.sheet());
@@ -208,7 +200,62 @@ final class Icons {
         });
     }
 
-    /** «Ещё»: два ряда точек — продолжение набора символов. */
+    // «Сохранить PNG»: лист с рисунком — горы и солнце, как у файлов картинок
+    static Picture picture() {
+        return vector(28, 28, g -> sheet(g, 3.5f, 5.5f, 21, 17));
+    }
+
+    // «Копировать рисунок»: два листа с рисунком
+    static Picture copyPicture() {
+        return vector(28, 28, g -> {
+            g.translate(6, -3);
+            g.scale(0.75, 0.75);
+            sheet(g, 0, 0, 22, 18);
+            g.scale(1 / 0.75, 1 / 0.75);
+            g.translate(-6, 3);
+            sheet(g, 7.5f, 9.5f, 17, 14);
+        });
+    }
+
+    // «Открыть в Mathcad»: лист с осями и графиком
+    static Picture mathcad() {
+        return vector(28, 28, g -> {
+            g.setColor(Theme.sheet());
+            g.fill(new Rectangle2D.Float(5.5f, 2.5f, 17, 23));
+            g.setColor(new Color(0x8A96A8));
+            g.draw(new Rectangle2D.Float(5.5f, 2.5f, 17, 23));
+            g.setColor(new Color(0x5F6B7A));
+            g.draw(new Line2D.Float(8, 6, 8, 21));
+            g.draw(new Line2D.Float(8, 21, 20, 21));
+            Path2D curve = new Path2D.Double();
+            curve.moveTo(9, 17);
+            curve.curveTo(11, 20, 13, 19, 14.5, 13);
+            curve.curveTo(16, 7, 18, 7, 19.5, 12);
+            g.setColor(Theme.accent());
+            g.draw(curve);
+        });
+    }
+
+    // лист с горами и солнцем
+    private static void sheet(Graphics2D g, float x, float y, float width, float height) {
+        g.setColor(Theme.sheet());
+        g.fill(new Rectangle2D.Float(x, y, width, height));
+        g.setColor(new Color(0x6B7A90));
+        g.draw(new Rectangle2D.Float(x, y, width, height));
+        g.setColor(new Color(0x5F8FD6));
+        Path2D mountains = new Path2D.Float();
+        mountains.moveTo(x + 2, y + height - 2);
+        mountains.lineTo(x + width * 0.4f, y + 5);
+        mountains.lineTo(x + width * 0.62f, y + height - 2);
+        mountains.lineTo(x + 0.75f * width, y + 9);
+        mountains.lineTo(x + width - 2, y + height - 2);
+        mountains.closePath();
+        g.fill(mountains);
+        g.setColor(new Color(0xE0A23A));
+        g.fill(new Ellipse2D.Float(x + width - 7.5f, y + 3, 4, 4));
+    }
+
+    // «Ещё»: два ряда точек — продолжение набора символов
     static Picture more() {
         return vector(26, 22, g -> {
             g.setColor(Theme.icon());
@@ -220,7 +267,7 @@ final class Icons {
         });
     }
 
-    /** Образец пресета: круг цвета темы (светлый или тёмный) с кольцом и пятном акцентного цвета. */
+    // образец пресета: круг цвета темы (светлый или тёмный) с кольцом и пятном акцентного цвета
     static Picture swatch(Theme.Preset preset, int size) {
         return vector(size, size, g -> {
             double d = size - 3d;
@@ -235,7 +282,7 @@ final class Icons {
         });
     }
 
-    /** Стрелка вниз — у кнопки со списком вариантов. */
+    // стрелка вниз — у кнопки со списком вариантов
     static Picture arrow() {
         return vector(8, 5, g -> {
             g.setColor(Theme.icon());
@@ -248,13 +295,16 @@ final class Icons {
         });
     }
 
-    /** Строки текста на листе: x, y — левый верхний угол первой строки. */
+    // строки текста на листе: x, y — левый верхний угол первой строки
     private static void lines(Graphics2D g, float x, float y, float width, int count) {
         g.setColor(new Color(0x8A96A8));
         for (int i = 0; i < count; i++) {
             g.draw(new Line2D.Float(x, y + i * 3, x + width, y + i * 3));
         }
     }
+
+    // мелкий кегль подписей ленты — 11/13 от кегля интерфейса, как и было
+    static final double SMALL = Theme.UI_FONT.getSize2D() * 11 / 13d;
 
     private Icons() {}
 }

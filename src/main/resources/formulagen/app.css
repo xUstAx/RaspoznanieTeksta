@@ -1,0 +1,379 @@
+/*
+ * Окно генератора формул.
+ *
+ * Самих цветов тут нет: светлая и тёмная тема описаны одними правилами, а цвета
+ * (-bg, -text, -button ...) Theme.style() прикладывает к корню сцены. Их он
+ * берёт у FlatLaf, так что кнопки и поля выглядят как раньше, в Swing.
+ */
+
+.root {
+    -fx-base: -bg;
+    -fx-background: -bg;
+    -fx-text-fill: -text;
+    -fx-accent: -accent;
+    -fx-focus-color: -focus;
+    -fx-faint-focus-color: transparent;
+    -fx-highlight-fill: -accent;
+    -fx-highlight-text-fill: -on-accent;
+}
+
+/* --- кнопки: белые (в тёмной теме серые), с тонкой рамкой и скруглением 6 --- */
+
+.button {
+    -fx-background-color: -button;
+    -fx-background-insets: 1px;
+    -fx-background-radius: 5px;
+    -fx-border-color: -border;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-padding: 2px 14px;
+    -fx-min-width: 72px;
+}
+.button:hover {
+    -fx-background-color: -button-hover;
+    -fx-border-color: -hover-border;
+}
+.button:focused {
+    -fx-border-color: -hover-border;
+}
+.button:pressed, .button:pressed:hover {
+    -fx-background-color: -button-pressed;
+    -fx-border-color: -border;
+}
+.button:disabled {
+    -fx-text-fill: -muted;
+}
+.button.small {
+    -fx-padding: 1px 6px;
+    -fx-min-width: 20px;
+    -fx-pref-width: 20px;
+    -fx-pref-height: 20px;
+}
+.button.square {
+    -fx-padding: 3px;
+    -fx-min-width: 22px;
+    -fx-min-height: 22px;
+    -fx-pref-width: 22px;
+    -fx-pref-height: 22px;
+    -fx-max-width: 22px;
+    -fx-max-height: 22px;
+}
+.button.symbol {
+    -fx-padding: 0;
+    -fx-min-width: 0;
+    -fx-pref-width: 26px;
+    -fx-pref-height: 26px;
+    -fx-border-color: transparent;
+}
+.button.symbol:hover {
+    -fx-background-color: -tile-hover;
+    -fx-border-color: transparent;
+}
+
+/* --- поля и области текста --- */
+
+.text-field {
+    -fx-background-color: -field;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: -border;
+    -fx-border-width: 1px;
+    -fx-border-radius: 0;
+    -fx-padding: 2px 6px;
+}
+.text-field:focused {
+    -fx-border-color: -focus;
+}
+
+.text-area, .text-area > .scroll-pane, .text-area .viewport {
+    -fx-background-color: transparent;
+}
+.text-area {
+    -fx-background-insets: 0;
+    -fx-border-color: -border;
+    -fx-border-width: 1px;
+    -fx-padding: 0;
+}
+.text-area .content {
+    -fx-background-color: -field;
+    -fx-padding: 2px 6px;
+}
+
+/* --- прокрутка: рамка 1 px, полоса 10 px без стрелок --- */
+
+.scroll-pane {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: -border;
+    -fx-border-width: 1px;
+    -fx-padding: 0;
+}
+.scroll-pane > .viewport, .scroll-pane > .corner {
+    -fx-background-color: transparent;
+}
+.scroll-bar {
+    -fx-background-color: transparent;
+    -fx-padding: 1px;
+}
+.scroll-bar .track {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+.scroll-bar .thumb {
+    -fx-background-color: -thumb;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4px;
+    -fx-border-color: transparent;
+}
+.scroll-bar .thumb:hover {
+    -fx-background-color: -thumb-hover;
+}
+.scroll-bar .increment-button, .scroll-bar .decrement-button {
+    -fx-padding: 0;
+    -fx-opacity: 0;
+    -fx-pref-height: 0;
+    -fx-pref-width: 0;
+}
+.scroll-bar:vertical { -fx-pref-width: 10px; }
+.scroll-bar:horizontal { -fx-pref-height: 10px; }
+
+/* --- разделитель колонок: полоса фона 5 px, без ручки --- */
+
+.split-pane {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-width: 0;
+}
+.split-pane > .split-pane-divider {
+    -fx-background-color: -bg;
+    -fx-background-insets: 0;
+    -fx-padding: 0 5px 0 5px;
+    -fx-border-width: 0;
+}
+.split-pane:vertical > .split-pane-divider {
+    -fx-padding: 5px 0 5px 0;
+}
+.split-pane > .split-pane-divider > .horizontal-grabber,
+.split-pane > .split-pane-divider > .vertical-grabber {
+    -fx-opacity: 0;
+    -fx-padding: 0;
+}
+
+/* --- переключатель режима --- */
+
+.combo-box {
+    -fx-background-color: -field;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: -border;
+    -fx-border-width: 1px;
+    -fx-border-radius: 0;
+    -fx-padding: 0;
+}
+.combo-box:hover { -fx-border-color: -hover-border; }
+.combo-box:focused, .combo-box:showing { -fx-border-color: -focus; }
+.combo-box > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -text;
+    -fx-padding: 2px 6px 2px 6px;
+}
+.combo-box > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 6px 0 0;
+}
+.combo-box > .arrow-button > .arrow {
+    -fx-background-color: -arrow;
+}
+.combo-box-popup > .list-view {
+    -fx-background-color: -popup;
+    -fx-border-color: -popup-border;
+    -fx-border-width: 1px;
+    -fx-padding: 4px 0 4px 0;
+    -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.25), 6, 0.0, 0, 2);
+}
+.combo-box-popup .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -text;
+    -fx-padding: 2px 6px 2px 6px;
+}
+.combo-box-popup .list-cell:hover, .combo-box-popup .list-cell:selected {
+    -fx-background-color: -accent;
+    -fx-text-fill: -on-accent;
+}
+
+/* --- ползунок масштаба: дорожка 2 px, ползунок 12x12 цвета акцента --- */
+
+.slider {
+    -fx-pref-height: 20px;
+}
+.slider .track {
+    -fx-background-color: -slider-track;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-pref-height: 2px;
+}
+.slider .thumb {
+    -fx-background-color: -slider-thumb;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-effect: null;
+    -fx-pref-width: 12px;
+    -fx-pref-height: 12px;
+    -fx-min-width: 12px;
+    -fx-min-height: 12px;
+    -fx-max-width: 12px;
+    -fx-max-height: 12px;
+}
+.slider:hover .thumb {
+    -fx-background-color: -slider-thumb-hover;
+}
+
+/* --- подсказки и панели с заголовком --- */
+
+.tooltip {
+    -fx-background-color: -tooltip;
+    -fx-text-fill: -text;
+    -fx-border-color: -border;
+    -fx-border-width: 1px;
+    -fx-padding: 2px 6px;
+    -fx-effect: null;
+    -fx-opacity: 1;
+}
+
+.titled {
+    -fx-border-color: -line;
+    -fx-border-width: 1px;
+    -fx-padding: 17px 4px 4px 4px;
+}
+.titled > .title {
+    -fx-text-fill: -text;
+}
+
+/* --- лента: плитка с рисунком и подписью, у кнопки со списком — стрелка в углу --- */
+
+.ribbon {
+    -fx-hgap: 10;
+    -fx-vgap: 0;
+    -fx-padding: 5px 8px 2px 8px;
+}
+.tile {
+    -fx-background-radius: 4px;
+    -fx-background-insets: 0px;
+}
+.tile:hover {
+    -fx-background-color: -tile-hover;
+}
+.tile:pressed {
+    -fx-background-color: -tile-pressed, -tile-line;
+    -fx-background-insets: 1px, 0px;
+    -fx-background-radius: 3px, 4px;
+}
+.tile > .caption {
+    -fx-text-fill: -text;
+}
+.vlabel {
+    -fx-font-size: 10.15px;
+    -fx-text-fill: -muted;
+}
+.ribbon-separator {
+    -fx-background-color: -line;
+    -fx-pref-width: 1px;
+    -fx-pref-height: 46px;
+    -fx-min-height: 46px;
+    -fx-max-height: 46px;
+}
+
+/* --- панель блоков --- */
+
+.canvas {
+    -fx-background-color: -canvas;
+    -fx-padding: 10px 10px 10px 10px;
+}
+.hint {
+    -fx-text-fill: -muted;
+}
+.block {
+    -fx-background-color: -tint;
+    -fx-border-color: -edge;
+    -fx-border-width: 1px;
+    -fx-padding: 1px 5px 5px 5px;
+}
+.block:dragged {
+    -fx-border-color: -dragline;
+}
+.block > .title {
+    -fx-text-fill: -note;
+}
+.slot {
+    -fx-border-color: transparent;
+    -fx-border-width: 1px;
+    -fx-padding: 0px 2px 1px 2px;
+}
+.slot:active {
+    -fx-border-color: -active;
+}
+.slot:target {
+    -fx-border-color: -drop;
+}
+.slot > .slot-label {
+    -fx-text-fill: -note;
+}
+.rule {
+    -fx-background-color: -line;
+    -fx-min-height: 1px;
+    -fx-pref-height: 1px;
+    -fx-max-height: 1px;
+}
+.mark {
+    -fx-text-fill: -note;
+}
+.remove {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0px 0px 0px 4px;
+    -fx-min-width: 0px;
+    -fx-min-height: 0px;
+    -fx-text-fill: -note;
+}
+.remove:hover {
+    -fx-text-fill: -text;
+}
+
+/* --- предпросмотр --- */
+
+.preview {
+    -fx-background-color: -paper;
+}
+.preview .caption {
+    -fx-text-fill: -labelc;
+}
+
+/* --- всплывающие списки: виды группы, палитра символов, пресеты --- */
+
+.popup-panel {
+    -fx-background-color: -popup;
+    -fx-border-color: -popup-border;
+    -fx-border-width: 1px;
+    -fx-padding: 4px 6px 4px 6px;
+    -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.25), 8, 0.0, 0, 2);
+}
+.menu-row {
+    -fx-background-color: transparent;
+    -fx-padding: 2px 14px 2px 14px;
+}
+.menu-row:hover {
+    -fx-background-color: -accent;
+}
+.menu-row:hover .label {
+    -fx-text-fill: -on-accent;
+}
+.heading {
+    -fx-font-weight: bold;
+    -fx-font-size: 10.15px;
+    -fx-padding: 4px 2px 3px 0;
+}

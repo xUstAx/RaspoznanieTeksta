@@ -18,7 +18,7 @@ if not defined JAVAEXE (
     where java >nul 2>nul && set "JAVAEXE=java"
 )
 if not defined JAVAEXE (
-    echo [ERROR] Java not found. Install JDK 17+ or open the project in IntelliJ IDEA.
+    echo [ERROR] Java not found. Install JDK 25+ or open the project in IntelliJ IDEA.
     pause
     exit /b 1
 )
