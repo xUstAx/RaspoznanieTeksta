@@ -21,20 +21,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 
-/**
- * Нейросетевой разметчик ролей слов (DL4J).
- *
- * Архитектура: эмбеддинг слова → LSTM → softmax по ролям (Tag) для каждого
- * слова последовательности. Обучается на синтетических описаниях
- * (DatasetGen), умеет угадывать роли слов, отсутствующих в словаре,
- * по контексту, и служит резервом для словарного разметчика.
- */
+// нейросетевой разметчик ролей слов (DL4J)
+//
+// сеть простая: эмбеддинг слова -> LSTM -> softmax по ролям (Tag) для каждого слова.
+// учится на синтетических описаниях из DatasetGen, умеет угадывать роли слов которых
+// нет в словаре (по контексту) и подстраховывает словарный разметчик
 public final class NnTagger implements WordTagger {
 
-    /** Роли в фиксированном порядке (индексы = номера классов сети). */
+    // роли в фиксированном порядке (индексы = номера классов сети)
     static final RuWords.Tag[] TAGS = RuWords.Tag.values();
 
-    /** Словарь: слово → индекс. */
+    // словарь: слово → индекс
     private final TreeMap<String, Integer> vocab = new TreeMap<>();
     private static final String UNK = "<unk>";
 
@@ -54,7 +51,7 @@ public final class NnTagger implements WordTagger {
 
     // --- обучение ---
 
-    /** Обучает сеть на примерах. Возвращает финальное значение функции потерь. */
+    // обучает сеть на примерах. возвращает финальное значение функции потерь
     public double train(List<DatasetGen.Sample> samples, int epochs) {
         net = new MultiLayerNetwork(conf());
         net.init();
@@ -88,7 +85,7 @@ public final class NnTagger implements WordTagger {
                 .build();
     }
 
-    /** Пример → DataSet: вход [1,vocab,L] one-hot, метки [1,nTags,L] one-hot. */
+    // пример → DataSet: вход [1,vocab,L] one-hot, метки [1,nTags,L] one-hot
     private DataSet toDataSet(List<String> words, List<RuWords.Tagged> tagged) {
         int len = words.size();
         INDArray features = Nd4j.zeros(1, vocabSize(), len);
@@ -138,7 +135,7 @@ public final class NnTagger implements WordTagger {
         return i < words.size() ? words.get(i) : "";
     }
 
-    /** Для знакомых слов берём payload из словаря, для новых — эвристику. */
+    // для знакомых слов берём payload из словаря, для новых — эвристику
     private static String payloadFor(String word, RuWords.Tag tag) {
         RuWords.Tagged known = RuWords.DICT.get(word);
         if (known != null && known.tag() == tag) return known.payload();
@@ -153,19 +150,19 @@ public final class NnTagger implements WordTagger {
 
     // --- сохранение и загрузка ---
 
-    /** Сохраняет обученную сеть в файл. */
+    // сохраняет обученную сеть в файл
     public void save(File file) throws IOException {
         if (net != null) ModelSerializer.writeModel(net, file, true);
     }
 
-    /** Загружает сеть из файла. */
+    // загружает сеть из файла
     public static NnTagger load(File file) throws IOException {
         NnTagger t = new NnTagger();
         t.net = ModelSerializer.restoreMultiLayerNetwork(file);
         return t;
     }
 
-    /** Подменяет внутреннюю сеть сетью другого теггера (после load). */
+    // подменяет внутреннюю сеть сетью другого теггера (после load)
     void swapFrom(NnTagger other) {
         this.net = other.net;
     }

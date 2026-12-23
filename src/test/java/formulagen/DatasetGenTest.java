@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Генератор синтетических данных: примеры полные, разметка согласована. */
+// генератор синтетических данных: примеры полные, разметка согласована
 class DatasetGenTest {
 
     @Test

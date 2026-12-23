@@ -7,16 +7,12 @@ import java.util.Random;
 import static formulagen.RuWords.Tagged;
 import static formulagen.RuWords.Tag.*;
 
-/**
- * Генератор синтетических обучающих примеров: русские описания формул,
- * в которых каждому слову заранее известна роль.
- *
- * На этих примерах обучается нейросеть (NnTagger); те же шаблоны служат
- * и для проверки словарного разметчика.
- */
+// генератор синтетических обучающих примеров: русские описания формул где роль
+// каждого слова известна заранее. на них учится нейросеть (NnTagger), те же шаблоны
+// подходят и для проверки словарного разметчика
 public final class DatasetGen {
 
-    /** Обучающий пример: текст + разметка каждого слова. */
+    // обучающий пример: текст + разметка каждого слова
     public record Sample(String text, List<Tagged> tagged) {}
 
     private final Random rnd;
@@ -31,7 +27,7 @@ public final class DatasetGen {
 
     // --- элементарные выражения для аргументов ---
 
-    /** Простое слагаемое: «икс», «два икс», «минус игрек». */
+    // простое слагаемое: «икс», «два икс», «минус игрек»
     private List<Tagged> simpleTerm() {
         List<Tagged> out = new ArrayList<>();
         if (rnd.nextBoolean()) out.add(DICT("минус"));
@@ -54,7 +50,7 @@ public final class DatasetGen {
         return DICT(pick(nums));
     }
 
-    /** Короткое выражение из 2–4 элементов. */
+    // короткое выражение из 2–4 элементов
     private List<Tagged> expr() {
         List<Tagged> out = new ArrayList<>(simpleTerm());
         int ops = 1 + rnd.nextInt(2);
@@ -165,7 +161,7 @@ public final class DatasetGen {
         return out;
     }
 
-    /** Случайное описание одной конструкции (для обучения). */
+    // случайное описание одной конструкции (для обучения)
     public Sample generate() {
         List<Tagged> words = switch (rnd.nextInt(7)) {
             case 0 -> frac();
@@ -188,23 +184,21 @@ public final class DatasetGen {
         return sb.toString();
     }
 
-    /** Набор из n примеров. */
+    // набор из n примеров
     public List<Sample> generate(int n) {
         List<Sample> out = new ArrayList<>(n);
         for (int i = 0; i < n; i++) out.add(generate());
         return out;
     }
 
-    /** Слово, число, знак или скобка описания (запятая между цифрами — десятичная: «3,14»). */
+    // слово, число, знак или скобка описания (запятая между цифрами — десятичная: «3,14»)
     private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile(
             "[0-9]+(?:[.,][0-9]+)?|[а-яА-ЯёЁa-zA-Z]+|<=|>="
                     + "|[()\\[\\]{};,≤≥≠≈→±∓∞·×*=+<>∂∇∀∃∈∉⊂∪∩∅≡‖⌊⌋⌈⌉\\-–]|[α-ωΑ-Ω]");
 
-    /**
-     * Разбивает описание на слова (нормализованные). Русские слова приводятся
-     * к нижнему регистру, латинские имена остаются как написаны («Gamma»).
-     * Дефис между латинской буквой или цифрой — знак минуса: «x-b» → «x минус b».
-     */
+    // разбивает описание на слова (нормализованные). русские слова приводятся
+    // к нижнему регистру, латинские имена остаются как написаны («Gamma»).
+    // Дефис между латинской буквой или цифрой — знак минуса: «x-b» → «x минус b»
     public static List<String> tokenize(String text) {
         List<String> out = new ArrayList<>();
         String s = text.replace('ё', 'е').replace('Ё', 'Е');

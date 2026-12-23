@@ -3,56 +3,49 @@ package formulagen;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
-/**
- * Генератор русского описания формулы из AST — обратный ход к тексту.
- *
- * Записывает формулу теми же словами, что понимает {@link Assembler}, поэтому
- * описание, собранное блоками, снова разбирается в ту же формулу:
- *   «дробь числитель минус бэ плюс минус корень из (бэ в квадрате минус четыре а це) знаменатель два а».
- * Скобки ставятся там, где без них конструкция захватила бы лишнее.
- */
+// дерево формулы -> русское описание. обратный ход к тексту: формула собралась из
+// блоков и её надо записать словами
+//
+// пишет теми же словами что понимает Assembler, поэтому описание снова разбирается
+// в ту же формулу:
+//   «дробь числитель минус бэ плюс минус корень из (бэ в квадрате минус четыре а це) знаменатель два а»
+// скобки ставятся там где без них конструкция захватила бы лишнее
 public final class RuGen {
 
-    /** Числа словами; остальные — цифрами. */
+    // числа словами; остальные — цифрами
     private static final String[] NUMBERS = {"ноль", "один", "два", "три", "четыре", "пять", "шесть",
             "семь", "восемь", "девять", "десять", "одиннадцать", "двенадцать", "тринадцать",
             "четырнадцать", "пятнадцать", "шестнадцать", "семнадцать", "восемнадцать",
             "девятнадцать", "двадцать", "тридцать", "сорок", "пятьдесят", "шестьдесят",
             "семьдесят", "восемьдесят", "девяносто", "сто"};
 
-    /** Числа в родительном падеже: «от нуля до единицы». */
+    // числа в родительном падеже: «от нуля до единицы»
     private static final String[] GENITIVE = {"нуля", "единицы", "двух", "трех", "четырех", "пяти",
             "шести", "семи", "восьми", "девяти", "десяти"};
 
-    /** Числа в дательном падеже: «стремится к нулю». */
+    // числа в дательном падеже: «стремится к нулю»
     private static final String[] DATIVE = {"нулю", "единице", "двум", "трем", "четырем", "пяти",
             "шести", "семи", "восьми", "девяти", "десяти"};
 
-    /** Буква → русское название (как в словаре RuWords). */
-    private static final Map<String, String> LETTERS = Map.ofEntries(
-            Map.entry("x", "икс"), Map.entry("y", "игрек"), Map.entry("z", "зет"),
-            Map.entry("a", "а"), Map.entry("b", "бэ"), Map.entry("c", "це"), Map.entry("d", "дэ"),
-            Map.entry("f", "эф"), Map.entry("k", "ка"), Map.entry("n", "эн"), Map.entry("m", "эм"),
-            Map.entry("t", "тэ"), Map.entry("p", "пэ"), Map.entry("q", "ку"), Map.entry("r", "эр"),
-            Map.entry("s", "эс"), Map.entry("v", "вэ"),
-            Map.entry("\u03B1", "альфа"), Map.entry("\u03B2", "бета"), Map.entry("\u03B3", "гамма"),
-            Map.entry("\u03B4", "дельта"), Map.entry("\u03B8", "тета"), Map.entry("\u03BB", "лямбда"),
-            Map.entry("\u03BC", "мю"), Map.entry("\u03C0", "пи"), Map.entry("\u03C1", "ро"),
-            Map.entry("\u03C3", "сигма"), Map.entry("\u03C4", "тау"), Map.entry("\u03C6", "фи"),
-            Map.entry("\u03C8", "пси"), Map.entry("\u03C9", "омега"));
+    // буква -> русское название. это те же слова что в словаре RuWords с ролью VAR,
+    // только «экспонента» (e) буквой не считается
+    private static final Map<String, String> LETTERS = RuWords.DICT.entrySet().stream()
+            .filter(e -> e.getValue().tag() == RuWords.Tag.VAR && !"e".equals(e.getValue().payload()))
+            .collect(Collectors.toMap(e -> e.getValue().payload(), Map.Entry::getKey));
 
-    /** Знак → русское слово; чего нет в таблице, пишется самим знаком. */
+    // знак → русское слово; чего нет в таблице, пишется самим знаком
     private static final Map<String, String> OPS = Map.of(
             "+", "плюс", "\u2212", "минус", "=", "равно", "\u22C5", "умножить", "\u221E", "бесконечность");
 
-    /** Функция → русское название; остальные функции — латинским именем. */
+    // функция → русское название; остальные функции — латинским именем
     private static final Map<String, String> FUNCS = Map.ofEntries(
             Map.entry("sin", "синус"), Map.entry("cos", "косинус"), Map.entry("tan", "тангенс"),
             Map.entry("cot", "котангенс"), Map.entry("sinh", "синх"), Map.entry("cosh", "косх"),
             Map.entry("ln", "логарифм"), Map.entry("log", "лог"));
 
-    /** Вид акцента → слова после аргумента. */
+    // вид акцента → слова после аргумента
     private static final Map<String, String> ACCENTS = Map.ofEntries(
             Map.entry("bar", " с чертой"), Map.entry("vec", " с вектором"),
             Map.entry("hat", " с шляпкой"), Map.entry("tilde", " с тильдой"),
@@ -61,26 +54,23 @@ public final class RuGen {
             Map.entry("grave", " с грависом"), Map.entry("check", " с галочкой"),
             Map.entry("breve", " с бревисом"));
 
-    /** Операция с условием снизу → русское слово. */
+    // операция с условием снизу → русское слово
     private static final Map<String, String> LIMS = Map.of(
             "lim", "предел", "max", "максимум", "min", "минимум", "sup", "супремум", "inf", "инфимум");
 
-    /** Матрица → русское слово по виду скобок (определитель — в вертикальных чертах). */
-    private static String matrixWord(char open) {
-        return open == '|' ? "определитель" : "матрица";
-    }
+    // большие операторы, у которых нижний предел может быть видом «по эн от один»: суммы, произведения, объединения
+    private static final List<String> SUM_LIKE = List.of("\u2211", "\u220F", "\u2210", "\u222A", "\u2229");
 
-    /** Формула (AST) → русское описание; пустые слоты не оставляют лишних пробелов. */
+    // формула → русское описание; пустые слоты не оставляют лишних пробелов
     public static String toRussian(Ast.Row formula) {
         return new RuGen().row(formula.items()).replaceAll("\\s+", " ").trim();
     }
 
     // --- последовательности и аргументы ---
 
-    /** Последовательность элементов через пробел; где нужно — со скобками-ограничителями. */
+    // элементы через пробел; где нужно — со скобками-ограничителями
     private String row(List<Ast> items) {
-        List<Ast> flat = new ArrayList<>();
-        flatten(items, flat);
+        List<Ast> flat = Ast.flatten(items);
         List<String> parts = new ArrayList<>();
         int n = flat.size();
         for (int k = 0; k < n; k++) {
@@ -109,24 +99,24 @@ public final class RuGen {
         return String.join(" ", parts);
     }
 
-    /** Степень с одиночным основанием: без скобок основанием стало бы всё последнее выражение («икс плюс один в квадрате»). */
+    // степень с одиночным основанием: без скобок основанием стало бы всё последнее выражение («икс плюс один в квадрате»)
     private static boolean stealsBase(Ast item) {
         return item instanceof Ast.Script s && s.sup() != null && s.sub() == null
                 && !isBigOp(s.base()) && SynGen.isLeaf(single(s.base()));
     }
 
-    /** Аргумент конструкции — содержимое слота. */
+    // аргумент конструкции — содержимое слота
     private String arg(Ast node) {
         return node instanceof Ast.Row r ? row(r.items()) : node(node);
     }
 
-    /** Аргумент после ключевого слова (показатель, граница, степень корня): один элемент или (…). */
+    // аргумент после ключевого слова (показатель, граница, степень корня): один элемент или (…)
     private String unit(Ast node) {
         if (node instanceof Ast.Row r) return r.items().size() == 1 ? unit(r.items().get(0)) : paren(r);
         return SynGen.isLeaf(node) ? node(node) : paren(node);
     }
 
-    /** Несколько элементов после ключевого слова — в скобках, один элемент — как есть. */
+    // несколько элементов после ключевого слова — в скобках, один элемент — как есть
     private String one(List<Ast> items) {
         return items.size() == 1 ? unit(items.get(0)) : paren(new Ast.Row(new ArrayList<>(items)));
     }
@@ -135,14 +125,14 @@ public final class RuGen {
         return "(" + (node instanceof Ast.Row r ? row(r.items()) : node(node)) + ")";
     }
 
-    /** Основание степени: буква или число — как есть, скобки — свои, остальное — в скобках. */
+    // основание степени: буква или число — как есть, скобки — свои, остальное — в скобках
     private String base(Ast b) {
         if (b instanceof Ast.Group) return node(b);
         if (b instanceof Ast.Row r) return r.items().size() == 1 ? base(r.items().get(0)) : paren(r);
         return SynGen.isLeaf(b) ? node(b) : paren(b);
     }
 
-    /** Аргумент акцента — то, над чем черта: несколько элементов в скобках, конструкция тоже. */
+    // аргумент акцента — то, над чем черта: несколько элементов в скобках, конструкция тоже
     private String accentBody(Ast a) {
         if (a instanceof Ast.Row r) return r.items().size() == 1 ? accentBody(r.items().get(0)) : paren(r);
         return SynGen.isLeaf(a) || a instanceof Ast.Group ? node(a) : paren(a);
@@ -151,54 +141,48 @@ public final class RuGen {
     // --- отдельные узлы ---
 
     private String node(Ast node) {
-        if (node instanceof Ast.Row r) return row(r.items());
-        if (node instanceof Ast.Num n) return n.text().isEmpty() ? "" : number(n.text());
-        if (node instanceof Ast.Ident id) return ident(id);
-        if (node instanceof Ast.Func f) return FUNCS.getOrDefault(f.name(), f.name());
-        if (node instanceof Ast.Oper op) {
-            return ",".equals(op.unicode()) ? "запятая" : OPS.getOrDefault(op.unicode(), op.unicode());
-        }
-        if (node instanceof Ast.Frac f) {
-            return "дробь числитель " + arg(f.num()) + " знаменатель " + arg(f.den());
-        }
-        if (node instanceof Ast.Sqrt s) return "корень из " + arg(s.arg());
-        if (node instanceof Ast.Root r) {
-            return "корень степени " + unit(r.index()) + " из " + arg(r.arg());
-        }
-        if (node instanceof Ast.Group g) {
-            return switch (g.open()) {
+        return switch (node) {
+            case Ast.Row r -> row(r.items());
+            case Ast.Num n -> n.text().isEmpty() ? "" : number(n.text());
+            case Ast.Ident id -> ident(id);
+            case Ast.Func f -> FUNCS.getOrDefault(f.name(), f.name());
+            case Ast.Oper op -> ",".equals(op.unicode()) ? "запятая" : OPS.getOrDefault(op.unicode(), op.unicode());
+            case Ast.Frac f -> "дробь числитель " + arg(f.num()) + " знаменатель " + arg(f.den());
+            case Ast.Sqrt s -> "корень из " + arg(s.arg());
+            case Ast.Root r -> "корень степени " + unit(r.index()) + " из " + arg(r.arg());
+            case Ast.Group g -> switch (g.open()) {
                 case '|' -> "модуль " + unit(g.inner());
                 case '\u2016' -> "норма " + unit(g.inner());
                 case '\u230A' -> "пол " + unit(g.inner());
                 case '\u2308' -> "потолок " + unit(g.inner());
                 default -> "" + g.open() + arg(g.inner()) + g.close();
             };
-        }
-        if (node instanceof Ast.Matrix m) return matrix(m);
-        if (node instanceof Ast.Script s) {
-            if (isBigOp(s.base())) return bigOp(s, List.of());
-            StringBuilder sb = new StringBuilder(base(s.base()));
-            if (s.sub() != null) sb.append(" с индексом ").append(unit(s.sub()));
-            if (s.sup() != null) {
-                boolean square = single(s.sup()) instanceof Ast.Num n && "2".equals(n.text());
-                boolean cube = single(s.sup()) instanceof Ast.Num n && "3".equals(n.text());
-                sb.append(square ? " в квадрате" : cube ? " в кубе" : " в степени " + unit(s.sup()));
-            }
-            return sb.toString();
-        }
-        if (node instanceof Ast.BigOp b) return bigOp(b, List.of());
-        if (node instanceof Ast.Accent a) return accentBody(a.arg()) + ACCENTS.getOrDefault(a.kind(), "");
-        throw new IllegalStateException("Неизвестный узел AST: " + node.getClass());
+            case Ast.Matrix m -> matrix(m);
+            case Ast.Script s when isBigOp(s.base()) -> bigOp(s, List.of());
+            case Ast.Script s -> script(s);
+            case Ast.BigOp b -> bigOp(b, List.of());
+            case Ast.Accent a -> accentBody(a.arg()) + ACCENTS.getOrDefault(a.kind(), "");
+        };
     }
 
-    /**
-     * Матрица: «матрица (а, бэ; це, дэ)», «матрица [а, бэ; це, дэ]»,
-     * «определитель (а, бэ; це, дэ)» — у определителя черты не пишутся, слово их
-     * уже означает; «матрица без скобок а, бэ; це, дэ». Запятая разделяет клетки,
-     * точка с запятой — строки.
-     */
+    // «икс с индексом один», «икс в квадрате», «икс в степени эн»
+    private String script(Ast.Script s) {
+        StringBuilder sb = new StringBuilder(base(s.base()));
+        if (s.sub() != null) sb.append(" с индексом ").append(unit(s.sub()));
+        if (s.sup() != null) {
+            boolean square = single(s.sup()) instanceof Ast.Num n && "2".equals(n.text());
+            boolean cube = single(s.sup()) instanceof Ast.Num n && "3".equals(n.text());
+            sb.append(square ? " в квадрате" : cube ? " в кубе" : " в степени " + unit(s.sup()));
+        }
+        return sb.toString();
+    }
+
+    // матрица: «матрица (а, бэ; це, дэ)», «матрица [а, бэ; це, дэ]»,
+    // «определитель (а, бэ; це, дэ)» — у определителя черты не пишутся, слово их
+    // уже означает; «матрица без скобок а, бэ; це, дэ». запятая разделяет клетки,
+    // точка с запятой — строки
     private String matrix(Ast.Matrix m) {
-        StringBuilder sb = new StringBuilder(matrixWord(m.open()));
+        StringBuilder sb = new StringBuilder(m.open() == '|' ? "определитель" : "матрица");
         // показывать ли скобки: у определителя и без скобок их нет
         boolean bars = m.open() != 0 && m.open() != '|';
         if (m.open() == 0) sb.append(" без скобок ");
@@ -218,20 +202,12 @@ public final class RuGen {
         return sb.toString();
     }
 
-    /** Большой оператор: «интеграл от A до B выражение», «сумма по эн от A до B выражение», «предел … при …». */
+    // большой оператор: «интеграл от A до B выражение», «сумма по эн от A до B выражение», «предел … при …»
     private String bigOp(Ast item, List<Ast> rest) {
-        Ast.BigOp big;
-        Ast lower;
-        Ast upper;
-        if (item instanceof Ast.Script s) {
-            big = (Ast.BigOp) s.base();
-            lower = s.sub();
-            upper = s.sup();
-        } else {
-            big = (Ast.BigOp) item;
-            lower = big.sub();
-            upper = big.sup();
-        }
+        Ast.Limits limits = Ast.limitsOf(item);
+        Ast.BigOp big = limits.sign();
+        Ast lower = limits.lower();
+        Ast upper = limits.upper();
         if (big.under()) return lim(big.unicode(), lower, rest);
         boolean sum = SUM_LIKE.contains(big.unicode());
         StringBuilder sb = new StringBuilder(switch (big.unicode()) {
@@ -247,7 +223,7 @@ public final class RuGen {
             case "\u2229" -> "пересечение";
             default -> "произведение";
         });
-        List<Ast> low = items(lower);
+        List<Ast> low = Ast.items(lower);
         if (sum && low.size() >= 3 && low.get(0) instanceof Ast.Ident && isEq(low.get(1))) {
             sb.append(" по ").append(unit(low.get(0))); // нижний предел суммы «по эн от один»: n = 1
             low = low.subList(2, low.size());
@@ -262,10 +238,10 @@ public final class RuGen {
         return sb.toString();
     }
 
-    /** Условие снизу: «предел A при икс стремится к нулю», «максимум A при икс больше нуля»; A — остаток строки. */
+    // условие снизу: «предел A при икс стремится к нулю», «максимум A при икс больше нуля»; A — остаток строки
     private String lim(String name, Ast cond, List<Ast> rest) {
         StringBuilder sb = new StringBuilder(LIMS.getOrDefault(name, name));
-        if (cond != null && hasBigOp(rest)) {
+        if (cond != null && rest.stream().anyMatch(RuGen::isBigOp)) {
             // условие пишем сразу за словом: «предел при (n = 1) это инфимум бэ» —
             // иначе «при …» досталось бы вложенному оператору (limEnd считает его вложенным)
             sb.append(" при ").append(arg(cond)).append(" это ").append(row(rest));
@@ -274,7 +250,7 @@ public final class RuGen {
         if (!rest.isEmpty()) sb.append(' ').append(row(rest));
         if (cond != null) {
             sb.append(" при ");
-            List<Ast> c = items(cond);
+            List<Ast> c = Ast.items(cond);
             int arrow = -1;
             for (int i = 0; i < c.size(); i++) {
                 if (c.get(i) instanceof Ast.Oper op && "\u2192".equals(op.unicode())) arrow = i;
@@ -291,7 +267,7 @@ public final class RuGen {
         return sb.toString();
     }
 
-    /** Граница или значение условия в нужном падеже: «от нуля до единицы», «стремится к нулю». */
+    // граница или значение условия в нужном падеже: «от нуля до единицы», «стремится к нулю»
     private String cased(Ast node, String[] numbers) {
         Ast single = single(node);
         if (single instanceof Ast.Num n && n.text().matches("\\d{1,2}")) {
@@ -324,32 +300,18 @@ public final class RuGen {
 
     // --- служебное ---
 
-    /** Большой оператор — сам по себе или со своими пределами. */
+    // большой оператор — сам по себе или со своими пределами
     static boolean isBigOp(Ast node) {
         return node instanceof Ast.BigOp || node instanceof Ast.Script s && s.base() instanceof Ast.BigOp;
     }
 
-    /** Есть ли в последовательности большой оператор с условием снизу. */
-    private static boolean hasBigOp(List<Ast> items) {
-        for (Ast item : items) {
-            if (isBigOp(item)) return true;
-        }
-        return false;
-    }
-
-    /** Конструкция, берущая остаток фразы в свой аргумент. */
+    // конструкция, берущая остаток фразы в свой аргумент
     private static boolean consumesRest(Ast node) {
-        if (node instanceof Ast.Frac || node instanceof Ast.Sqrt || node instanceof Ast.Root) return true;
-        if (isBigOp(node)) return true;
+        if (node instanceof Ast.Frac || node instanceof Ast.Sqrt || node instanceof Ast.Root || isBigOp(node)) return true;
         if (node instanceof Ast.Matrix m) return m.open() == 0; // клетки без скобок идут до конца фразы
-        if (!(node instanceof Ast.Group g)) return false;
         // модуль, норма, пол и потолок в тексте пишутся словом, за которым идёт остаток фразы
-        return g.open() == '|' || g.open() == '\u2016' || g.open() == '\u230A' || g.open() == '\u2308';
+        return node instanceof Ast.Group g && "|\u2016\u230A\u2308".indexOf(g.open()) >= 0;
     }
-
-    /** Большие операторы, у которых нижний предел может быть видом «по эн от один»: суммы, произведения, объединения. */
-    private static final List<String> SUM_LIKE = List.of(
-            "\u2211", "\u220F", "\u2210", "\u222A", "\u2229");
 
     private static boolean isEq(Ast node) {
         return node instanceof Ast.Oper op && "=".equals(op.unicode());
@@ -359,23 +321,9 @@ public final class RuGen {
         return node instanceof Ast.Group g && g.open() == '(';
     }
 
-    /** Строка из одного элемента — этот элемент. */
+    // строка из одного элемента — этот элемент
     private static Ast single(Ast node) {
         return node instanceof Ast.Row r && r.items().size() == 1 ? r.items().get(0) : node;
-    }
-
-    /** Элементы узла-строки; одиночный узел — список из него; пустой аргумент — пустой список. */
-    static List<Ast> items(Ast node) {
-        if (node instanceof Ast.Row r) return r.items();
-        return node == null ? List.of() : List.of(node);
-    }
-
-    /** Раскрывает вложенные строки в один список элементов. */
-    private static void flatten(List<Ast> items, List<Ast> out) {
-        for (Ast item : items) {
-            if (item instanceof Ast.Row r) flatten(r.items(), out);
-            else out.add(item);
-        }
     }
 
     private static void add(List<String> parts, String text) {

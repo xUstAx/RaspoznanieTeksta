@@ -2,13 +2,11 @@ package formulagen;
 
 import java.util.Map;
 
-/**
- * Роли слов русского описания формулы и словарь «слово → роль».
- * Одни и те же роли используются и словарным разбором, и нейросетью.
- */
+// роли слов русского описания формулы и словарь «слово -> роль». роли одни и те же
+// и для словарного разбора и для нейросети. сам словарь не менять, на нём обучена сеть
 public final class RuWords {
 
-    /** Роль слова в описании. */
+    // роль слова в описании
     public enum Tag {
         O,        // ничего (служебное слово)
         FRAC,     // дробь
@@ -26,10 +24,10 @@ public final class RuWords {
         FROM, TO  // нижний/верхний предел («от», «до», «при»)
     }
 
-    /** Слово с ролью. */
+    // слово с ролью
     public record Tagged(String word, Tag tag, String payload) {}
 
-    /** Русское слово → информация о роли. */
+    // русское слово → информация о роли
     public static final Map<String, Tagged> DICT = build();
 
     private static void d(Map<String, Tagged> m, String w, Tag t, String p) {
@@ -189,7 +187,7 @@ public final class RuWords {
         return Map.copyOf(m);
     }
 
-    /** Приводит слово к словарной форме: нижний регистр, без «ё». */
+    // приводит слово к словарной форме: нижний регистр, без «ё»
     public static String normalize(String word) {
         return word.toLowerCase().replace('ё', 'е').replaceAll("[^а-яa-z-]", "");
     }

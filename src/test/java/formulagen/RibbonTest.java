@@ -1,23 +1,22 @@
 package formulagen;
 
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import org.junit.jupiter.api.Test;
 
-import javax.swing.UIManager;
-import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Лента и оформление окна (без экрана): каждый пункт ленты и палитр создаёт
- * блок, который проходит полный круг; щелчок по плитке добавляет основной вид
- * группы; рисунки не пустые; каждый пресет применяется и доходит до интерфейса.
- */
+// лента и оформление окна (без экрана): каждый пункт ленты и палитр создаёт
+// блок, который проходит полный круг; щелчок по плитке добавляет основной вид
+// группы; рисунки не пустые; каждый пресет применяется и доходит до интерфейса
 class RibbonTest {
 
-    /** Все пункты ленты и обеих палитр символов. */
+    // все пункты ленты и обеих палитр символов
     static List<Block.Template> everyTemplate() {
         List<Block.Template> all = new ArrayList<>(Block.TEMPLATES);
         all.addAll(Block.SYMBOLS_ON_RIBBON);
@@ -37,82 +36,120 @@ class RibbonTest {
 
     @Test
     void каждый_пункт_ленты_даёт_блок_который_проходит_круг() {
-        List<String> broken = new ArrayList<>();
-        for (Block.Template t : everyTemplate()) {
-            try {
-                BlockPanel panel = new BlockPanel();
-                panel.insert(t);
-                Ast.Row built = canon(panel.formula());
-                String syntax = SynGen.toSyntax(panel.formula());
-                String russian = RuGen.toRussian(panel.formula());
-                if (!built.equals(canon(Parser.parse(syntax)))) {
-                    broken.add(t.label() + " → «" + syntax + "»");
+        Fx.run(() -> {
+            List<String> broken = new ArrayList<>();
+            for (Block.Template t : everyTemplate()) {
+                try {
+                    BlockPanel panel = new BlockPanel();
+                    panel.insert(t);
+                    Ast.Row built = canon(panel.formula());
+                    String syntax = SynGen.toSyntax(panel.formula());
+                    String russian = RuGen.toRussian(panel.formula());
+                    if (!built.equals(canon(Parser.parse(syntax)))) {
+                        broken.add(t.label() + " → «" + syntax + "»");
+                    }
+                    if (!built.equals(canon(ru(russian)))) {
+                        broken.add(t.label() + " → «" + russian + "»");
+                    }
+                } catch (RuntimeException e) {
+                    broken.add(t.label() + ": " + e.getMessage());
                 }
-                if (!built.equals(canon(ru(russian)))) {
-                    broken.add(t.label() + " → «" + russian + "»");
-                }
-            } catch (RuntimeException e) {
-                broken.add(t.label() + ": " + e.getMessage());
             }
-        }
-        assertEquals(List.of(), broken);
+            assertEquals(List.of(), broken);
+        });
     }
 
     @Test
     void щелчок_по_плитке_добавляет_основной_вид_группы() {
-        Ribbon ribbon = new Ribbon();
-        List<Block.Template> chosen = new ArrayList<>();
-        ribbon.onInsert(chosen::add);
-        assertEquals(List.of("Дробь", "Индекс", "Корень", "Интеграл", "Крупный оператор", "Скобка", "Функция",
-                "Диакритические знаки", "Предел и логарифм", "Оператор", "Матрица"), ribbon.tileGroups());
-        ribbon.tile("Интеграл").doClick();
-        ribbon.tile("Матрица").doClick();
-        ribbon.tile("Дробь").doClick();
-        assertEquals(List.of("\u222B", "pmatrix 2x2", ""),
-                chosen.stream().map(Block.Template::variant).toList());
-        for (String group : ribbon.tileGroups()) {
-            assertTrue(ribbon.tile(group).hasMenu(), group + ": у плитки должен быть список видов группы");
-        }
+        Fx.run(() -> {
+            Ribbon ribbon = new Ribbon();
+            List<Block.Template> chosen = new ArrayList<>();
+            ribbon.onInsert(chosen::add);
+            assertEquals(List.of("Дробь", "Индекс", "Корень", "Интеграл", "Крупный оператор", "Скобка", "Функция",
+                    "Диакритические знаки", "Предел и логарифм", "Оператор", "Матрица"), ribbon.tileGroups());
+            ribbon.tile("Интеграл").doClick();
+            ribbon.tile("Матрица").doClick();
+            ribbon.tile("Дробь").doClick();
+            assertEquals(List.of("\u222B", "pmatrix 2x2", ""),
+                    chosen.stream().map(Block.Template::variant).toList());
+            for (String group : ribbon.tileGroups()) {
+                assertTrue(ribbon.tile(group).hasMenu(), group + ": у плитки должен быть список видов группы");
+            }
+            assertFalse(ribbon.tile("Дробь").caption().isBlank());
+        });
     }
 
     @Test
     void рисунки_ленты_и_кнопок_не_пустые() {
-        List<String> blank = new ArrayList<>();
-        for (Block.Template t : everyTemplate()) {
-            if (Icons.tex(t.icon(), 13f).ink() < 0.015) blank.add(t.label());
-        }
-        assertEquals(List.of(), blank, "пустые рисунки");
-        assertTrue(Icons.gear(16).ink() > 0.1, "шестерёнка");
-        assertTrue(Icons.paste().ink() > 0.1, "Вставить в Word");
-        assertTrue(Icons.openWord().ink() > 0.1, "Открыть в Word");
-        assertTrue(Icons.copyText().ink() > 0.1, "Копировать как текст");
+        Fx.run(() -> {
+            List<String> blank = new ArrayList<>();
+            for (Block.Template t : everyTemplate()) {
+                if (Icons.tex(t.icon(), 13f).ink() < 0.015) blank.add(t.label());
+            }
+            assertEquals(List.of(), blank, "пустые рисунки");
+            assertTrue(Icons.gear(16).ink() > 0.1, "шестерёнка");
+            assertTrue(Icons.paste().ink() > 0.1, "Вставить в Word");
+            assertTrue(Icons.openWord().ink() > 0.1, "Открыть в Word");
+            assertTrue(Icons.copyText().ink() > 0.1, "Копировать как текст");
+            assertTrue(Icons.picture().ink() > 0.1, "Сохранить PNG");
+            assertTrue(Icons.copyPicture().ink() > 0.1, "Копировать рисунок");
+            assertTrue(Icons.mathcad().ink() > 0.1, "В Mathcad");
+        });
     }
 
     @Test
     void каждый_пресет_применяется_и_доходит_до_интерфейса() {
         Theme.Preset before = Theme.current();
         try {
-            List<String> broken = new ArrayList<>();
-            for (Theme.Preset preset : Theme.PRESETS) {
-                Theme.apply(preset, false);
-                if (!preset.accent().equals(UIManager.getColor("Component.focusColor"))) {
-                    broken.add(preset.name() + ": акцентный цвет не дошёл — " + UIManager.getColor("Component.focusColor"));
+            Fx.run(() -> {
+                Main main = new Main(false);
+                List<String> broken = new ArrayList<>();
+                for (Theme.Preset preset : Theme.PRESETS) {
+                    Theme.apply(preset, false);
+                    String style = main.root.getStyle();
+                    if (!style.contains("-accent: " + Theme.web(preset.accent()))) {
+                        broken.add(preset.name() + ": акцентный цвет не дошёл — " + style);
+                    }
+                    if (Theme.dark() != preset.dark() || !Theme.current().equals(preset)) {
+                        broken.add(preset.name() + ": тема не применилась");
+                    }
+                    Fx.place(main.scene);
+                    // и кнопка перекрасилась: у светлых пресетов белая, у тёмных серая
+                    String button = String.valueOf(main.undoBtn.getBackground().getFills().get(0).getFill());
+                    if (!button.equals(preset.dark() ? "0x4e5052ff" : "0xffffffff")) {
+                        broken.add(preset.name() + ": кнопка " + button);
+                    }
                 }
-                if (Theme.dark() != preset.dark() || !Theme.current().equals(preset)) {
-                    broken.add(preset.name() + ": тема не применилась");
-                }
-                String laf = UIManager.getLookAndFeel().getName();
-                if (!laf.contains(preset.dark() ? "Dark" : "Light")) broken.add(preset.name() + ": " + laf);
-            }
-            assertEquals(List.of(), broken);
-            // светлые и тёмные пресеты отличаются и цветами панелей
-            Theme.apply(lightPreset(), false);
-            Color lightPaper = Theme.paper();
-            Theme.apply(darkPreset(), false);
-            assertTrue(!lightPaper.equals(Theme.paper()), "у тёмной темы другая бумага предпросмотра");
+                assertEquals(List.of(), broken);
+                // светлые и тёмные пресеты отличаются и цветами панелей
+                Theme.apply(lightPreset(), false);
+                java.awt.Color lightPaper = Theme.paper();
+                Theme.apply(darkPreset(), false);
+                assertTrue(!lightPaper.equals(Theme.paper()), "у тёмной темы другая бумага предпросмотра");
+            });
         } finally {
-            Theme.apply(before, false);
+            Fx.run(() -> Theme.apply(before, false));
         }
+    }
+
+    @Test
+    void всплывающие_окна_встают_у_своего_узла_а_не_в_углу_экрана() {
+        Fx.run(() -> {
+            // у popup.show координаты экранные: узел на экране в (76, 835), окно высотой 89
+            Bounds gear = new javafx.geometry.BoundingBox(76, 835, 22, 22);
+            assertEquals(new Point2D(76, 744), Ribbon.anchorFor(gear, 89, false), "палитра пресетов — над шестерёнкой");
+            assertEquals(new Point2D(76, 856), Ribbon.anchorFor(gear, 150, true), "список видов — под плиткой");
+            // и положение узла на экране считается от окна, а не нулевое
+            Main main = new Main(false);
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setScene(main.scene);
+            stage.setX(100);
+            stage.setY(50);
+            Fx.place(main.scene);
+            Bounds onScreen = main.gear.localToScreen(main.gear.getBoundsInLocal());
+            assertEquals(100 + Fx.at(main.gear).getMinX(), onScreen.getMinX(), 0.5, "шестерёнка на экране: x");
+            assertEquals(50 + Fx.at(main.gear).getMinY(), onScreen.getMinY(), 0.5, "шестерёнка на экране: y");
+        });
     }
 
     private static Theme.Preset lightPreset() {

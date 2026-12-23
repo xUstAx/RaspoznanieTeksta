@@ -1,116 +1,47 @@
 package formulagen;
 
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
-/**
- * Генератор LaTeX из AST формулы — вход для рисованного предпросмотра.
- *
- * Обходит то же дерево, что и {@link MathMlGen}, поэтому картинка слева и
- * формула для Word строятся из одного разбора. Пустые аргументы (шаблоны
- * вроде frac{}{}) заменяются тонким пробелом, чтобы конструкция была видна.
- */
+// дерево формулы -> LaTeX. по нему рисуется предпросмотр и значки ленты, тот же LaTeX
+// уходит в PNG для Mathcad. дерево то же самое что идёт в Word, так что картинка и
+// формула для Word всегда делаются из одного разбора
+//
+// имена знаков и операторов берутся из SynGen и Lexer, таблица знаков в проекте одна
 public final class LatexGen {
 
-    /** Знак операции из AST → запись в LaTeX (чего нет в таблице, выводится как есть). */
-    private static final Map<String, String> OPS = Map.ofEntries(
-            Map.entry("\u2212", "-"),             // минус
-            Map.entry("\u00D7", "\\times"),       // ×
-            Map.entry("\u22C5", "\\cdot"),        // ⋅
-            Map.entry("\u2264", "\\le"),          // ≤
-            Map.entry("\u2265", "\\ge"),          // ≥
-            Map.entry("\u2260", "\\ne"),          // ≠
-            Map.entry("\u2248", "\\approx"),      // ≈
-            Map.entry("\u2261", "\\equiv"),       // ≡
-            Map.entry("\u2192", "\\to"),          // →
-            Map.entry("\u00B1", "\\pm"),          // ±
-            Map.entry("\u2213", "\\mp"),          // ∓
-            Map.entry("\u2202", "\\partial"),     // ∂
-            Map.entry("\u2207", "\\nabla"),       // ∇
-            Map.entry("\u2200", "\\forall"),      // ∀
-            Map.entry("\u2203", "\\exists"),      // ∃
-            Map.entry("\u2208", "\\in"),          // ∈
-            Map.entry("\u2209", "\\notin"),       // ∉
-            Map.entry("\u2282", "\\subset"),      // ⊂
-            Map.entry("\u222A", "\\cup"),         // ∪
-            Map.entry("\u2229", "\\cap"),         // ∩
-            Map.entry("\u2205", "\\emptyset"),    // ∅
-            Map.entry("\u221E", "\\infty"));      // ∞
+    // греческий символ → имя команды. для «ε» подходят и epsilon и varepsilon — берём по алфавиту, чтоб не зависело от запуска
+    private static final Map<String, String> GREEK_BY_GLYPH = Lexer.GREEK.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (first, second) -> first));
 
-    /** Большой оператор: знак из AST → команда LaTeX (с \nolimits — пределы сбоку, как в формуле для Word). */
-    private static final Map<String, String> BIG_OPS = Map.ofEntries(
-            Map.entry("\u222B", "\\int\\nolimits"),      // ∫
-            Map.entry("\u222C", "\\iint\\nolimits"),     // ∬
-            Map.entry("\u222D", "\\iiint\\nolimits"),    // ∭
-            Map.entry("\u222E", "\\oint\\nolimits"),     // ∮
-            Map.entry("\u222F", "\\text{\u222F}"),       // ∯ (своей команды нет — символ текстовым шрифтом)
-            Map.entry("\u2230", "\\text{\u2230}"),       // ∰
-            Map.entry("\u2211", "\\sum\\nolimits"),      // ∑
-            Map.entry("\u220F", "\\prod\\nolimits"),     // ∏
-            Map.entry("\u2210", "\\coprod\\nolimits"),   // ∐
-            Map.entry("\u222A", "\\bigcup\\nolimits"),   // ∪
-            Map.entry("\u2229", "\\bigcap\\nolimits"));  // ∩
-
-    /** Скобка-ограничитель → команда LaTeX (чего нет в таблице, выводится как есть). */
-    private static final Map<Character, String> FENCES = Map.of(
-            '{', "\\lbrace", '}', "\\rbrace",
-            '\u2016', "\\|",        // ‖
-            '\u230A', "\\lfloor",   // ⌊
-            '\u230B', "\\rfloor",   // ⌋
-            '\u2308', "\\lceil",    // ⌈
-            '\u2309', "\\rceil");   // ⌉
-
-    /** Функции, у которых в LaTeX есть готовая команда (прямое начертание). */
-    private static final List<String> LATEX_FUNCS = List.of(
-            "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
-            "sinh", "cosh", "tanh", "ln", "log", "lg", "exp", "max", "min", "sup", "inf",
-            "det", "gcd", "deg");
-
-    /** Греческий символ → имя команды LaTeX (для букв, заданных самим символом). */
-    private static final Map<String, String> GREEK_BY_GLYPH = new HashMap<>();
-
-    static {
-        for (Map.Entry<String, String> e : Lexer.GREEK.entrySet()) {
-            GREEK_BY_GLYPH.putIfAbsent(e.getValue(), e.getKey());
-        }
-    }
-
-    /** Формула (AST) → строка LaTeX. */
+    // формула (AST) → строка LaTeX
     public static String toLatex(Ast.Row formula) {
         return gen(formula);
     }
 
     private static String gen(Ast node) {
-        if (node instanceof Ast.Row r) return genRow(r);
-        if (node instanceof Ast.Num n) return n.text().replaceAll("[^0-9.]", "");
-        if (node instanceof Ast.Ident id) return ident(id);
-        if (node instanceof Ast.Func f) return func(f.name());
-        if (node instanceof Ast.Oper op) return OPS.getOrDefault(op.unicode(), op.unicode());
-        if (node instanceof Ast.Frac f) {
-            return "\\frac{" + arg(f.num()) + "}{" + arg(f.den()) + "}";
-        }
-        if (node instanceof Ast.Sqrt s) return "\\sqrt{" + arg(s.arg()) + "}";
-        if (node instanceof Ast.Root r) return "\\sqrt[" + arg(r.index()) + "]{" + arg(r.arg()) + "}";
-        if (node instanceof Ast.Group g) {
-            // после команды из букв — пробел, иначе она приклеивается к следующей букве (\lfloorx)
-            String open = fence(g.open());
-            return "\\left" + open + (letterCommand(open) ? " " : "")
-                    + arg(g.inner()) + "\\right" + fence(g.close());
-        }
-        if (node instanceof Ast.Matrix m) return genMatrix(m);
-        if (node instanceof Ast.Script s) return genScript(s);
-        if (node instanceof Ast.BigOp b) return genBigOp(b);
-        if (node instanceof Ast.Accent a) {
-            // у пустого поля значок стоит над пустым местом прежней ширины — иначе его почти не видно
-            String inner = Ast.isBlank(a.arg()) ? "\\hspace{0.8em}" : arg(a.arg());
-            return "\\" + a.kind() + "{" + inner + "}";
-        }
-        throw new IllegalStateException("Неизвестный узел AST: " + node.getClass());
+        return switch (node) {
+            case Ast.Row r -> row(r);
+            case Ast.Num n -> n.text().replaceAll("[^0-9.]", "");
+            case Ast.Ident id -> ident(id);
+            case Ast.Func f -> func(f.name());
+            case Ast.Oper op -> op(op);
+            case Ast.Frac f -> "\\frac{" + arg(f.num()) + "}{" + arg(f.den()) + "}";
+            case Ast.Sqrt s -> "\\sqrt{" + arg(s.arg()) + "}";
+            case Ast.Root r -> "\\sqrt[" + arg(r.index()) + "]{" + arg(r.arg()) + "}";
+            case Ast.Group g -> group(g);
+            case Ast.Matrix m -> matrix(m);
+            case Ast.Script s -> script(gen(s.base()), s.sub(), s.sup());
+            case Ast.BigOp b -> script(command(b), b.sub(), b.sup());
+            case Ast.Accent a -> "\\" + a.kind() + "{"
+                    // у пустого поля значок стоит над пустым местом прежней ширины — иначе его почти не видно
+                    + (Ast.isBlank(a.arg()) ? "\\hspace{0.8em}" : arg(a.arg())) + "}";
+        };
     }
 
-    /** Части строки разделяются пробелом: в математике LaTeX он не виден, но не даёт команде приклеиться к следующей букве (\notin y, а не \notiny). */
-    private static String genRow(Ast.Row row) {
+    // элементы строки через пробел: в математике LaTeX пробел не виден, но не даёт команде приклеиться к следующей букве (\notin y, а не \notiny)
+    private static String row(Ast.Row row) {
         StringBuilder sb = new StringBuilder();
         for (Ast item : row.items()) {
             if (!sb.isEmpty()) sb.append(' ');
@@ -119,46 +50,49 @@ public final class LatexGen {
         return sb.toString();
     }
 
-    private static String genScript(Ast.Script s) {
-        StringBuilder sb = new StringBuilder(gen(s.base()));
-        if (s.sub() != null) sb.append("_{").append(arg(s.sub())).append('}');
-        if (s.sup() != null) sb.append("^{").append(arg(s.sup())).append('}');
+    // знак с индексами или пределами: a_{i}^{2}
+    private static String script(String head, Ast sub, Ast sup) {
+        StringBuilder sb = new StringBuilder(head);
+        if (sub != null) sb.append("_{").append(arg(sub)).append('}');
+        if (sup != null) sb.append("^{").append(arg(sup)).append('}');
         return sb.toString();
     }
 
-    private static String genBigOp(Ast.BigOp b) {
-        String cmd;
+    // знак: минус — просто «-», у знаков с именем в таблице (cdot, le, infty…) это \имя, остальные как есть
+    private static String op(Ast.Oper op) {
+        if ("\u2212".equals(op.unicode())) return "-";
+        String word = SynGen.SIGN_WORDS.get(op.unicode());
+        return word == null ? op.unicode() : "\\" + word;
+    }
+
+    // команда большого оператора. lim, max, min, sup, inf — условие снизу, у
+    // них готовая команда. У остальных пределы сбоку (\nolimits), как в формуле
+    // для Word. своих команд нет у ∯ и ∰ — они выводятся текстовым шрифтом
+    private static String command(Ast.BigOp b) {
+        String name = b.unicode();
         if (b.under()) {
-            // lim, max, min, sup, inf: условие снизу
-            cmd = "lim".equals(b.unicode()) || LATEX_FUNCS.contains(b.unicode())
-                    ? "\\" + b.unicode() : "\\mathrm{" + text(b.unicode()) + "}";
-        } else {
-            // пределы сбоку, как в формуле для Word
-            cmd = BIG_OPS.getOrDefault(b.unicode(), "\\text{" + text(b.unicode()) + "}");
+            return "lim".equals(name) || Lexer.FUNCS.containsKey(name) && !"mod".equals(name)
+                    ? "\\" + name : "\\mathrm{" + text(name) + "}";
         }
-        StringBuilder sb = new StringBuilder(cmd);
-        if (b.sub() != null) sb.append("_{").append(arg(b.sub())).append('}');
-        if (b.sup() != null) sb.append("^{").append(arg(b.sup())).append('}');
-        return sb.toString();
+        String word = SynGen.BIG_OPS.get(name);
+        return word == null || word.startsWith("oii") ? "\\text{" + text(name) + "}" : "\\" + word + "\\nolimits";
     }
 
-    /** Матрица: \begin{pmatrix} a & b \\ c & d \end{pmatrix} (имя окружения — по скобкам). */
-    private static String genMatrix(Ast.Matrix m) {
-        StringBuilder sb = new StringBuilder("\\begin{").append(Ast.matrixName(m.open(), m.close())).append('}');
-        String sep = "";
-        for (List<Ast> row : m.rows()) {
-            sb.append(sep);
-            String cellSep = "";
-            for (Ast cell : row) {
-                sb.append(cellSep).append(arg(cell));
-                cellSep = " & ";
-            }
-            sep = " \\\\ ";
-        }
-        return sb.append("\\end{").append(Ast.matrixName(m.open(), m.close())).append('}').toString();
+    // матрица: \begin{pmatrix} a & b \\ c & d \end{pmatrix}
+    private static String matrix(Ast.Matrix m) {
+        String env = Ast.matrixName(m.open(), m.close());
+        return "\\begin{" + env + "}" + Ast.grid(m, " \\\\ ", " & ", LatexGen::arg) + "\\end{" + env + "}";
     }
 
-    /** Аргумент конструкции: пустой пропуск заменяется тонким пробелом. */
+    // скобки: \left( … \right)
+    private static String group(Ast.Group g) {
+        // после команды из букв — пробел, иначе она приклеивается к следующей букве (\lfloorx)
+        String open = fence(g.open());
+        String close = fence(g.close());
+        return "\\left" + open + (letterCommand(open) ? " " : "") + arg(g.inner()) + "\\right" + close;
+    }
+
+    // аргумент конструкции: пустой пропуск заменяется тонким пробелом — иначе конструкцию не видно
     private static String arg(Ast node) {
         String s = gen(node);
         return s.isBlank() ? "\\," : s;
@@ -180,19 +114,29 @@ public final class LatexGen {
     private static String func(String name) {
         if (name.isEmpty()) return "";
         if ("mod".equals(name)) return "\\bmod";
-        return LATEX_FUNCS.contains(name) ? "\\" + name : "\\mathrm{" + text(name) + "}";
+        return Lexer.FUNCS.containsKey(name) ? "\\" + name : "\\mathrm{" + text(name) + "}";
     }
 
+    // скобка-ограничитель: { это \lbrace, ⌊ это \lfloor; остальных касаемся как есть
     private static String fence(char c) {
-        return FENCES.getOrDefault(c, String.valueOf(c));
+        return switch (c) {
+            case '{' -> "\\lbrace";
+            case '}' -> "\\rbrace";
+            case '\u2016' -> "\\|";
+            case '\u230A' -> "\\lfloor";
+            case '\u230B' -> "\\rfloor";
+            case '\u2308' -> "\\lceil";
+            case '\u2309' -> "\\rceil";
+            default -> String.valueOf(c);
+        };
     }
 
-    /** Команда, имя которой состоит из букв (\lfloor, \lceil): за ней нужен пробел перед буквой. */
+    // команда, имя которой из букв (\lfloor, \lceil): за ней нужен пробел перед буквой
     private static boolean letterCommand(String fence) {
         return fence.startsWith("\\") && Character.isLetter(fence.charAt(fence.length() - 1));
     }
 
-    /** Экранирует спецсимволы LaTeX внутри \text{…}. */
+    // экранирует спецсимволы LaTeX внутри \text{…}
     private static String text(String s) {
         return s.replaceAll("([\\\\{}$%#&_])", "\\\\$1");
     }

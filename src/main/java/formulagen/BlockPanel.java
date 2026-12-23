@@ -1,158 +1,124 @@
 package formulagen;
 
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JSeparator;
-import javax.swing.JTextField;
-import javax.swing.SwingUtilities;
-import javax.swing.SwingConstants;
-import javax.swing.border.Border;
-import javax.swing.border.CompoundBorder;
-import javax.swing.border.EmptyBorder;
-import javax.swing.border.LineBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.GridLayout;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.awt.event.FocusAdapter;
-import java.awt.event.FocusEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseMotionAdapter;
+import javafx.event.EventHandler;
+import javafx.css.PseudoClass;
+import javafx.geometry.HPos;
+import javafx.geometry.Point2D;
+import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
+import javafx.geometry.VPos;
+import javafx.scene.Cursor;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontPosture;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Правая панель: формула в виде блоков.
- *
- * Каждый блок — цветная рамка с названием и кнопкой «×»; внутри — слоты
- * (подписанные места для букв, цифр и вложенных блоков). Правка блока — текст
- * в поле, добавление или удаление блока — сразу пересобирает формулу и
- * сообщает об этом слушателю. Новый блок попадает в то поле, где последним
- * стоял курсор; непустой текст этого поля переходит внутрь блока
- * (набрали «икс», добавили степень — икс окажется в основании).
- * Готовый блок перетаскивается мышью за шапку — внутри своего слота или в
- * другой (из числителя в знаменатель, в основание степени, под корень).
- */
-public class BlockPanel extends JScrollPane {
+// правая панель: формула в виде блоков
+//
+// каждый блок это цветная рамка с названием и кнопкой «×», внутри слоты (подписанные
+// места для букв, цифр и вложенных блоков). любое изменение (текст в поле, добавили
+// или удалили блок) сразу пересобирает формулу и сообщает об этом слушателю.
+// новый блок попадает в поле где последним стоял курсор, а если там уже был текст,
+// он переходит внутрь блока (набрали «икс», добавили степень — икс окажется в основании).
+// готовый блок можно тащить мышью за шапку — внутри своего слота или в другой
+// (из числителя в знаменатель, в основание степени, под корень)
+public class BlockPanel extends ScrollPane {
 
-    /** Кегли блоков при масштабе 100%. */
-    private static final Font FIELD_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 15);
-    private static final Font NOTE_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
-    private static final Font SIGN_FONT = new Font(Font.SERIF, Font.PLAIN, 30);
-    private static final Font MARK_FONT = new Font(Font.SERIF, Font.ITALIC, 18);
-    /** Ширина подписи слота при масштабе 100% — одна для всех, чтобы поля разных слотов стояли друг под другом. */
+    // ширина подписи слота при масштабе 100% — одна для всех, чтоб поля разных слотов стояли друг под другом
     private static final int LABEL_WIDTH = 72;
-    /** Ширина пустого поля: узкое, а когда в нём курсор — пошире, чтобы было куда набирать. */
+    // ширина пустого поля: узкое, а когда в нём курсор — пошире, есть куда набирать
     private static final int EMPTY_COLUMNS = 1;
     private static final int FOCUSED_COLUMNS = 4;
-    /** Минимальная ширина клетки матрицы. */
+    // минимальная ширина клетки матрицы
     private static final int CELL_WIDTH = 40;
-    /** Сдвиг мыши, после которого нажатие на шапку блока считается перетаскиванием. */
+    // сдвиг мыши после которого нажатие на шапку считается перетаскиванем
     private static final int DRAG_THRESHOLD = 5;
+    // ширина знака в Courier New 15 и поля вокруг текста (рамка + отступы), в пикселях при 100%
+    private static final double CHAR_WIDTH = 9;
+    private static final int FIELD_INSETS = 14;
+    // подсказка поля слота по умолчанию
+    private static final String FIELD_TIP = "Буквы, цифры и знаки: x, 2, a+b, alpha, sin(x)";
 
-    private static Border slotBorder(Color color) {
-        return new CompoundBorder(new LineBorder(color, 1), new EmptyBorder(0, 2, 1, 2));
-    }
+    private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
+    private static final PseudoClass TARGET = PseudoClass.getPseudoClass("target");
+    private static final PseudoClass DRAGGED = PseudoClass.getPseudoClass("dragged");
 
-    private static final Border SLOT_IDLE = new EmptyBorder(1, 3, 2, 3);
+    // значок над выражением для каждого акцента
+    private static final Map<String, String> ACCENT_GLYPHS = Map.of(
+            "vec", "\u2192", "hat", "\u02C6", "tilde", "\u02DC", "dot", "\u02D9", "ddot", "\u00A8",
+            "dddot", "\u22EF", "acute", "\u00B4", "grave", "\u0060", "check", "\u02C7", "breve", "\u02D8");
 
-    /** Слот, в котором стоит курсор / куда отпустят блок (цвета — из темы). */
-    private static Border slotBorder(boolean target) {
-        return slotBorder(target ? Theme.drop() : Theme.active());
-    }
-
-    /** Кегль базового шрифта, увеличенный в scale раз. */
-    private Font scaled(Font font, int size) {
-        // именно float: deriveFont(int) меняет начертание, а не размер
-        return font.deriveFont((float) px(size));
-    }
-
-    /** Размер при текущем масштабе: значение для 100% → пиксели. */
-    private int px(double value) {
-        return (int) Math.round(value * scale);
-    }
-
-    /** Корневой слот — вся формула. */
+    // корневой слот — вся формула
     private Block.Slot root = Blocks.empty();
-    /** Черта в том месте, куда встанет перетаскиваемый блок (в координатах полотна); null — блок не тащат. */
-    private Rectangle marker;
-    private final JPanel canvas = new JPanel(new RowLayout(8, 8)) {
-        @Override
-        protected void paintChildren(Graphics g) {
-            super.paintChildren(g);
-            if (marker == null) return;
-            g.setColor(Theme.drop());
-            g.fillRect(marker.x, marker.y, marker.width, marker.height);
-        }
-    };
+    // черта в том месте куда встанет перетаскиваемый блок (в координатах полотна); null — блок не тащат
+    private Rectangle2D marker;
+    private final FlowPane canvas = new FlowPane(8, 8);
+    private final Rectangle markerRect = new Rectangle();
+    // полотно и черта вставки друг на друге
+    private final StackPane sheet = new StackPane();
     private final List<Runnable> listeners = new ArrayList<>();
-    /** Поля ввода на панели и их места в модели. */
+    // поля ввода на панели и их места в модели
     private final List<FieldRef> fields = new ArrayList<>();
     private final List<SlotView> slotViews = new ArrayList<>();
-    /** Элементы слотов на панели — поля и рамки блоков — и их места в модели. */
+    // элементы слотов на панели — поля и рамки блоков — и их места в модели
     private final List<Item> items = new ArrayList<>();
-    /** Поле, где последним стоял курсор: туда добавляется новый блок. */
+    // поле где последним стоял курсор: туда добавляется новый блок
     private FieldRef active;
-    /** Поле, в которое панель сама поставила курсор: выделять набранное в нём не нужно. */
-    private FieldRef caretToEnd;
-    /** Идущее перетаскивание блока; null — блок не тащат. */
+    // идущее перетаскивание блока; null — блок не тащат
     private Drag drag;
-    /** Масштаб блоков: 1 — 100%. */
+    // масштаб блоков: 1 — 100%
     private double scale = 1;
 
-    /** Где в модели лежит элемент слота: слот и номер блока в нём. */
+    // где в модели лежит элемент слота: слот и номер блока в нём
     private record Place(Block.Slot slot, int index) {}
 
-    /** Поле ввода на панели и его место в модели. */
-    private record FieldRef(JTextField field, Place place) {}
+    // поле ввода на панели и его место в модели
+    private record FieldRef(TextField field, Place place) {}
 
-    /** Элемент слота на панели (поле или рамка блока) и его место в модели. */
-    private record Item(Block block, Place place, JComponent component) {}
+    // элемент слота на панели (поле или рамка блока) и его место в модели
+    private record Item(Block block, Place place, Node node) {}
 
-    /**
-     * Куда встанет перетаскиваемый блок: в слот slot перед элементом anchor
-     * (after = false) или после него; anchor == null — в конец слота.
-     */
+    // куда встанет перетаскиваемый блок: в слот slot перед элементом anchor
+    // (after = false) или после него; anchor == null — в конец слота
     record Drop(Block.Slot slot, Block anchor, boolean after) {}
 
     public BlockPanel() {
-        setViewportView(canvas);
-        canvas.setBackground(Theme.canvas());
-        canvas.setBorder(new EmptyBorder(10, 10, 10, 10));
-        // при изменении ширины окна блоки переносятся заново
-        getViewport().addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                canvas.revalidate();
-            }
-        });
+        canvas.getStyleClass().add("canvas");
+        canvas.setRowValignment(VPos.CENTER); // ниже лежат по середине ряда
+        canvas.setAlignment(Pos.CENTER); // а сам ряд по середине полотна
+        StackPane.setAlignment(canvas, Pos.TOP_LEFT);
+        markerRect.setManaged(false);
+        markerRect.setMouseTransparent(true);
+        markerRect.setVisible(false);
+        sheet.getChildren().addAll(canvas, markerRect);
+        setContent(sheet);
+        setFitToWidth(true);
         rebuild(null, false);
     }
 
     // --- работа с формулой ---
 
-    /** Показывает формулу в виде блоков (перестраивает панель); курсор, стоявший в поле блоков, остаётся в поле с тем же номером. */
+    // показывает формулу блоками (перестраивает панель); курсор оставшийся в поле блоков остаётся в поле с тем же номером
     public void showFormula(Ast.Row formula) {
         int caret = focusedField();
         root = Blocks.of(formula);
@@ -160,7 +126,7 @@ public class BlockPanel extends JScrollPane {
         if (caret >= 0 && !fields.isEmpty()) putCaret(fields.get(Math.min(caret, fields.size() - 1)));
     }
 
-    /** Масштаб блоков (1 — 100%): кегли полей, подписей и знаков; курсор, стоявший в поле, остаётся в нём. */
+    // масштаб блоков (1 — 100%): кегли полей, подписей и знаков; курсор остаётся в своём поле
     public void setScale(double value) {
         if (value == scale) return;
         scale = value;
@@ -176,25 +142,25 @@ public class BlockPanel extends JScrollPane {
         }
     }
 
-    /** Номер поля, в котором стоит курсор; -1 — курсора в полях блоков нет. */
+    // номер поля в котором стоит курсор; -1 — курсора в полях блоков нет
     private int focusedField() {
         for (int i = 0; i < fields.size(); i++) {
-            if (fields.get(i).field().isFocusOwner()) return i;
+            if (fields.get(i).field().isFocused()) return i;
         }
         return -1;
     }
 
-    /** Формула, собранная из блоков. Бросает FormulaException, если текст какого-то поля не разбирается. */
+    // формула собранная из блоков. бросает FormulaException если текст какого-то поля не разбирается
     public Ast.Row formula() {
         return Blocks.formula(root);
     }
 
-    /** Слушатель правок блоков: текст в поле, добавление, удаление или перестановка блока. */
+    // слушатель правок блоков: текст в поле, добавление, удаление или перестановка блока
     public void onChange(Runnable listener) {
         listeners.add(listener);
     }
 
-    /** Добавляет блок из меню в поле, где стоял курсор (а если такого нет — в конец формулы). */
+    // добавляет блок из меню в поле где стоял курсор (а если такого нет — в конец формулы)
     public void insert(Block.Template template) {
         Block added = Block.from(template);
         if (added.kind == Block.Kind.TEXT) {
@@ -202,7 +168,7 @@ public class BlockPanel extends JScrollPane {
             return;
         }
         Place place = target();
-        // в имени функции и её основании — только текст: блоки добавляются в аргумент функции
+        // в имени функции и её основании только текст: блоки добавляются в аргумент функции
         while (place.slot().plain) {
             Block owner = owner(root, place.slot());
             Block.Slot argument = owner.slots.get(owner.slots.size() - 1);
@@ -210,16 +176,16 @@ public class BlockPanel extends JScrollPane {
         }
         Block.Slot slot = place.slot;
         Block field = slot.items.get(place.index);
-        // непустой текст поля, где стоял курсор, переходит внутрь блока
+        // непустой текст поля где стоял курсор переходит внутрь блока
         if (focused() && added.kind.main >= 0 && !field.text.isBlank()) {
             added.slots.get(added.kind.main).items.get(0).text = field.text;
             field.text = "";
         }
         if (added.kind.consumesRest()) {
-            // всё, что шло дальше в этом слоте, — выражение большого оператора
+            // всё что шло дальше в этом слоте — выражение большого оператора
             Block.Slot body = added.expression();
             int last = slot.items.size() - 1;
-            // последнее поле остаётся на месте, но только пустое: набранное в нём уходит в выражение
+            // последнее поле остаётся на месте но только пустое: набранное в нём уходит в выражение
             boolean stays = slot.items.get(last).kind == Block.Kind.TEXT && slot.items.get(last).text.isBlank();
             int tailEnd = Math.max(place.index + 1, stays ? last : last + 1);
             body.items.addAll(slot.items.subList(place.index + 1, tailEnd));
@@ -232,7 +198,7 @@ public class BlockPanel extends JScrollPane {
         fire();
     }
 
-    /** Символ или функция из меню дописывается в текущее поле. */
+    // символ или функция из меню дописывается в текущее поле
     private void appendSymbol(String symbol) {
         Place place = target();
         Block field = place.slot.items.get(place.index);
@@ -241,7 +207,7 @@ public class BlockPanel extends JScrollPane {
         fire();
     }
 
-    /** Удаляет блок; курсор переходит в поле перед ним. */
+    // удаляет блок; курсор переходит в поле перед ним
     private void delete(Block block) {
         Place place = find(root, block);
         if (place == null) return;
@@ -251,18 +217,18 @@ public class BlockPanel extends JScrollPane {
         fire();
     }
 
-    /** Поле, куда добавляется новый блок: последнее активное или последнее в формуле. */
+    // поле куда добавляется новый блок: последнее активное или последнее в формуле
     private Place target() {
         if (focused()) return active.place();
         return lastPlace(root);
     }
 
-    /** Стоит ли курсор в одном из полей панели. */
+    // стоит ли курсор в одном из полей панели
     private boolean focused() {
         return active != null && fields.contains(active);
     }
 
-    /** Последнее поле слота: после большого оператора это поле его выражения. */
+    // последнее поле слота: после большого оператора это поле его выражения
     private Place lastPlace(Block.Slot slot) {
         for (int i = slot.items.size() - 1; i >= 0; i--) {
             Block b = slot.items.get(i);
@@ -272,7 +238,7 @@ public class BlockPanel extends JScrollPane {
         return new Place(slot, Math.max(0, slot.items.size() - 1));
     }
 
-    /** Курсор после добавления блока — в первое пустое поле нового блока. */
+    // курсор после добавления блока — в первое пустое поле нового блока
     private Place firstEmpty(Block added) {
         for (Block.Slot slot : added.slots) {
             boolean empty = slot.items.stream().allMatch(b -> b.text.isBlank());
@@ -282,12 +248,12 @@ public class BlockPanel extends JScrollPane {
         return new Place(last, last.items.size() - 1);
     }
 
-    /** Поле сразу после большого оператора не показывается: всё следующее — его выражение. */
+    // поле сразу после большого оператора не показывается: всё следующее — его выражение
     private static boolean hidden(Block.Slot slot, int index) {
         return index > 0 && slot.items.get(index - 1).kind.consumesRest();
     }
 
-    /** Слот и номер блока в нём (поиск по всему дереву). */
+    // слот и номер блока в нём (поиск по всему дереву)
     private static Place find(Block.Slot slot, Block block) {
         int index = slot.items.indexOf(block);
         if (index >= 0) return new Place(slot, index);
@@ -300,7 +266,7 @@ public class BlockPanel extends JScrollPane {
         return null;
     }
 
-    /** Блок, которому принадлежит слот. */
+    // блок которому принадлежит слот
     private static Block owner(Block.Slot slot, Block.Slot wanted) {
         for (Block b : slot.items) {
             for (Block.Slot inner : b.slots) {
@@ -312,13 +278,11 @@ public class BlockPanel extends JScrollPane {
         return null;
     }
 
-    /** Оформление по теме: фон, подписи и рамки блоков. */
     void refreshTheme() {
-        canvas.setBackground(Theme.canvas());
         rebuild(active == null ? null : active.place(), false);
     }
 
-    /** Русское название переменной в поле («икс», «альфа») заменяется буквой (x, α). */
+    // русское название переменной в поле («икс», «альфа») заменяется буквой (x, α)
     private void renameVariable(FieldRef ref, Block block) {
         RuWords.Tagged known = RuWords.DICT.get(RuWords.normalize(block.text));
         if (known == null || known.tag() != RuWords.Tag.VAR || known.payload().equals(block.text)) return;
@@ -329,27 +293,24 @@ public class BlockPanel extends JScrollPane {
 
     // --- построение панели ---
 
-    /** Перестраивает панель по модели; focus — поле, которое становится местом добавления блоков (и получает курсор, если moveFocus). */
+    // перестраивает панель по модели; focus — поле которое становится местом добавления блоков (и получает курсор если moveFocus)
     private void rebuild(Place focus, boolean moveFocus) {
         if (drag != null) {
             endDrag(drag);
             drag = null;
         }
-        canvas.removeAll();
+        canvas.getChildren().clear();
         fields.clear();
         slotViews.clear();
         items.clear();
         active = null;
-        caretToEnd = null;
         if (root.items.size() == 1 && root.items.get(0).text.isBlank()) {
-            JLabel hint = new JLabel("Формула пуста: напишите описание слева или добавьте блок с ленты выше");
-            hint.setFont(scaled(new Font(Font.SANS_SERIF, Font.PLAIN, 14), 14));
-            hint.setForeground(Theme.muted());
-            canvas.add(hint);
+            Label hint = new Label("Формула пуста: напишите описание слева или добавьте блок с ленты выше");
+            hint.setFont(sans(14));
+            hint.getStyleClass().add("hint");
+            canvas.getChildren().add(hint);
         }
-        for (JComponent c : components(root, FIELD_TIP)) canvas.add(c);
-        canvas.revalidate();
-        canvas.repaint();
+        canvas.getChildren().addAll(components(root, FIELD_TIP));
         if (focus == null) return;
         for (FieldRef ref : fields) {
             if (ref.place().equals(focus)) {
@@ -359,104 +320,64 @@ public class BlockPanel extends JScrollPane {
         }
     }
 
-    /** Курсор — в конец поля; поле становится местом добавления новых блоков. */
+    // курсор — в конец поля; поле становится местом добавления новых блоков
     private void putCaret(FieldRef ref) {
         active = ref;
-        Block block = ref.place().slot().items.get(ref.place().index());
-        resize(ref.field(), block, true);
-        ref.field().setCaretPosition(ref.field().getText().length());
-        caretToEnd = ref;
-        ref.field().requestFocusInWindow();
+        fit(ref.field(), ref.place().slot().items.get(ref.place().index()), true);
+        ref.field().positionCaret(ref.field().getText().length());
+        ref.field().requestFocus();
     }
 
-    /** Элементы слота — поля и блоки в порядке следования. */
-    private List<JComponent> components(Block.Slot slot, String tip) {
-        List<JComponent> out = new ArrayList<>();
+    // элементы слота — поля и блоки в порядке следования
+    private List<Node> components(Block.Slot slot, String tip) {
+        List<Node> out = new ArrayList<>();
         for (int i = 0; i < slot.items.size(); i++) {
             if (hidden(slot, i)) continue;
             Block b = slot.items.get(i);
-            JComponent c = b.kind == Block.Kind.TEXT ? textField(slot, i, b, tip) : view(b);
+            Node c = b.kind == Block.Kind.TEXT ? textField(slot, i, b, tip) : view(b);
             items.add(new Item(b, new Place(slot, i), c));
             out.add(c);
         }
         return out;
     }
 
-    /** Подсказка поля слота по умолчанию. */
-    private static final String FIELD_TIP = "Буквы, цифры и знаки: x, 2, a+b, alpha, sin(x)";
-
-    private JTextField textField(Block.Slot slot, int index, Block block, String tip) {
-        JTextField field = new JTextField(block.text, columns(block.text));
-        field.setFont(scaled(FIELD_FONT, 15));
-        sizeToText(field);
-        field.setToolTipText(tip);
-        field.setAlignmentY(0.5f);
+    private TextField textField(Block.Slot slot, int index, Block block, String tip) {
+        TextField field = new TextField(block.text);
+        field.setFont(mono(15));
+        field.setStyle("-fx-padding: 3px 6px;"); // повыше чем у обычного поля: так высота как была в Swing (27 px)
+        Tooltip.install(field, new Tooltip(tip));
+        fit(field, block, false);
         FieldRef ref = new FieldRef(field, new Place(slot, index));
         fields.add(ref);
-        field.addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusGained(FocusEvent e) {
+        field.focusedProperty().addListener((o, was, is) -> {
+            if (is) {
                 setActive(ref);
-                resize(field, block, true);
-                if (caretToEnd == ref) {
-                    // после вставки или удаления блока набор продолжается в конце поля:
-                    // выделение всего текста (так поле получает курсор от внешнего вида) снимается
-                    caretToEnd = null;
-                    field.setCaretPosition(field.getText().length());
-                }
-            }
-
-            @Override
-            public void focusLost(FocusEvent e) {
-                if (caretToEnd == ref) caretToEnd = null;
-                if (fields.contains(ref)) resize(field, block, false);
+                fit(field, block, true);
+            } else {
+                if (fields.contains(ref)) fit(field, block, false);
                 renameVariable(ref, block);
             }
         });
-        field.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                typed();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                typed();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                typed();
-            }
-
-            private void typed() {
-                block.text = field.getText();
-                field.setColumns(columns(block.text));
-                sizeToText(field);
-                field.revalidate();
-                fire();
-            }
+        field.textProperty().addListener((o, was, is) -> {
+            block.text = is;
+            fit(field, block, field.isFocused());
+            fire();
         });
         return field;
     }
 
-    /** Поле — по длине текста и не шире; пустое поле с курсором — пошире. */
-    private static void resize(JTextField field, Block block, boolean focused) {
-        field.setColumns(block.text.isBlank() && focused ? FOCUSED_COLUMNS : columns(block.text));
-        sizeToText(field);
-        field.revalidate();
+    // поле — по длинне текста и не шире; пустое поле с курсором пошире
+    private void fit(TextField field, Block block, boolean focused) {
+        int columns = block.text.isBlank() ? (focused ? FOCUSED_COLUMNS : EMPTY_COLUMNS)
+                : Math.max(2, Math.min(28, block.text.length() + 1));
+        field.setPrefWidth(FIELD_INSETS + columns * CHAR_WIDTH * scale);
     }
 
-    /** Поле — по длине текста и не шире. */
-    private static void sizeToText(JTextField field) {
-        field.setMaximumSize(field.getPreferredSize());
-    }
-
-    /** Курсор в поле: слот подсвечивается, новое место добавления блоков запоминается. */
+    // курсор в поле: слот подсвечивается, запоминается новое место добавления блоков
     private void setActive(FieldRef ref) {
         active = ref;
         for (SlotView view : slotViews) view.setActive(false);
-        for (Component c = ref.field().getParent(); c != null; c = c.getParent()) {
+        for (Node c = ref.field().getParent(); c != null; c = c.getParent()) {
             if (c instanceof SlotView view) {
                 view.setActive(true);
                 break;
@@ -464,7 +385,7 @@ public class BlockPanel extends JScrollPane {
         }
     }
 
-    /** Курсор в поле номер number (поля нумеруются по порядку на панели) — для проверок без экрана. */
+    // курсор в поле номер number (поля нумеруются по порядку на панели) — для проверок без экрана
     void focusField(int number) {
         setActive(fields.get(number));
     }
@@ -473,28 +394,23 @@ public class BlockPanel extends JScrollPane {
         for (Runnable listener : listeners) listener.run();
     }
 
-    private static int columns(String text) {
-        if (text.isBlank()) return EMPTY_COLUMNS;
-        return Math.max(2, Math.min(28, text.length() + 1));
-    }
-
     // --- перетаскивание блоков ---
 
-    /** Идущее перетаскивание: блок, его рамка, слоты внутри него и место, куда он встанет (null — отпускать нельзя). */
+    // идущее перетаскивание: блок, его рамка, слоты внутри него и место куда он встанет (null — отпускать нельзя)
     private static final class Drag {
         final Block block;
-        final JComponent frame;
-        /** Слот самого блока и всех блоков внутри него: внутрь себя блок не встает. */
+        final Region frame;
+        // слот самого блока и всех блоков внутри него: внутрь себя блок не встаёт
         final Set<Block.Slot> own = new HashSet<>();
         Drop drop;
 
-        Drag(Block block, JComponent frame) {
+        Drag(Block block, Region frame) {
             this.block = block;
             this.frame = frame;
             collect(block, own);
         }
 
-        private static void collect(Block block, Set<Block.Slot> slots) {
+        static void collect(Block block, Set<Block.Slot> slots) {
             for (Block.Slot slot : block.slots) {
                 slots.add(slot);
                 for (Block inner : slot.items) collect(inner, slots);
@@ -502,88 +418,92 @@ public class BlockPanel extends JScrollPane {
         }
     }
 
-    /**
-     * Блок берут мышью за шапку — её полосу или название: нажали, потащили —
-     * блок встал в другое место, в том числе в другой слот.
-     */
-    private void draggable(JComponent handle, Component title, Block block, JComponent frame) {
-        for (Component c : new Component[]{handle, title}) {
-            c.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
-        }
-        handle.setToolTipText("Перетащите блок за шапку — он встанет в другое место формулы, "
-                + "в том числе в другое поле: числитель, основание, выражение");
-        // точка нажатия на полотне; null — кнопка не нажата
-        Point[] pressed = {null};
-        MouseAdapter buttons = new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                pressed[0] = SwingUtilities.isLeftMouseButton(e) ? point(e) : null;
+    // блок берут мышью за шапку — её полосу или название: нажали, потащили —
+    // блок встал в другое место, в том числе в другой слот
+    private void draggable(Node handle, Node title, Block block, Region frame) {
+        for (Node c : new Node[]{handle, title}) c.setCursor(Cursor.MOVE);
+        Tooltip.install(handle, new Tooltip("Перетащите блок за шапку — он встанет в другое место формулы, "
+                + "в том числе в другое поле: числитель, основание, выражение"));
+        Point2D[] pressed = {null};
+        EventHandler<MouseEvent> press = e -> pressed[0] = e.isPrimaryButtonDown() && !onRemoveButton(e) ? point(e) : null;
+        EventHandler<MouseEvent> motion = e -> {
+            Point2D start = pressed[0];
+            // рамку могли убрать с панели (формула перестроилась) — тогда тянуть уже нечего
+            if (start == null || drag == null && frame.getParent() == null) return;
+            Point2D p = point(e);
+            if (drag == null) {
+                if (p.distance(start) < DRAG_THRESHOLD || find(root, block) == null) return;
+                frame.pseudoClassStateChanged(DRAGGED, true);
+                drag = new Drag(block, frame);
             }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                pressed[0] = null;
-                if (drag == null) return;
-                Drag finished = drag;
-                drag = null;
-                Drop target = finished.drop;
-                endDrag(finished);
-                if (target != null) move(finished.block, target);
-            }
+            track(drag, p);
         };
-        MouseMotionAdapter motion = new MouseMotionAdapter() {
-            @Override
-            public void mouseDragged(MouseEvent e) {
-                Point start = pressed[0];
-                // рамку могли убрать с панели (формула перестроилась) — тогда тянуть уже нечего
-                if (start == null || drag == null && !e.getComponent().isDisplayable()) return;
-                Point p = point(e);
-                if (drag == null) {
-                    if (p.distance(start) < DRAG_THRESHOLD || find(root, block) == null) return;
-                    drag = startDrag(block, frame);
-                }
-                track(drag, p);
-            }
+        EventHandler<MouseEvent> release = e -> {
+            pressed[0] = null;
+            if (drag == null) return;
+            Drag finished = drag;
+            drag = null;
+            finish(finished);
         };
-        for (Component c : new Component[]{handle, title}) {
-            c.addMouseListener(buttons);
-            c.addMouseMotionListener(motion);
+        for (Node c : new Node[]{handle, title}) {
+            c.addEventHandler(MouseEvent.MOUSE_PRESSED, press);
+            c.addEventHandler(MouseEvent.MOUSE_DRAGGED, motion);
+            c.addEventHandler(MouseEvent.MOUSE_RELEASED, release);
         }
     }
 
-    private Drag startDrag(Block block, JComponent frame) {
-        frame.setBorder(frameBorder(block.kind, true));
-        return new Drag(block, frame);
+    // щелчок по «×» — удаление блока, а не начало перетаскивания
+    private static boolean onRemoveButton(MouseEvent e) {
+        for (Node n = e.getTarget() instanceof Node node ? node : null; n != null; n = n.getParent()) {
+            if (n.getStyleClass().contains("remove")) return true;
+        }
+        return false;
     }
 
-    /** Подсвечивает место, куда встанет блок, если его отпустить в точке p. */
-    private void track(Drag d, Point p) {
+    // подсвечивает место куда встанет блок если его отпустить в точке p
+    private void track(Drag d, Point2D p) {
         Drop found = dropAt(d.own, d.block, p);
         if (Objects.equals(found, d.drop)) return;
         d.drop = found;
         marker = found == null ? null : marker(found);
-        for (SlotView view : slotViews) view.setTarget(found != null && view.slot == found.slot());
-        canvas.setCursor(found == null ? Cursor.getDefaultCursor()
-                : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        canvas.repaint();
+        showMarker();
+        for (SlotView view : slotViews) view.pseudoClassStateChanged(TARGET, found != null && view.slot == found.slot());
+        canvas.setCursor(found == null ? null : Cursor.HAND);
+    }
+
+    // конец перетаскивания: снять подсветку и если есть куда — переставить блок
+    private void finish(Drag d) {
+        Drop target = d.drop;
+        endDrag(d);
+        if (target != null) move(d.block, target);
     }
 
     private void endDrag(Drag d) {
-        d.frame.setBorder(frameBorder(d.block.kind, false));
+        d.frame.pseudoClassStateChanged(DRAGGED, false);
         d.drop = null;
         marker = null;
-        for (SlotView view : slotViews) view.setTarget(false);
+        showMarker();
+        for (SlotView view : slotViews) view.pseudoClassStateChanged(TARGET, false);
         canvas.setCursor(null);
-        canvas.repaint();
     }
 
-    /**
-     * Куда встанет блок, если его отпустить в точке p полотна: у ближайшей
-     * границы элементов того слота, над которым стоит курсор (вложенный слот
-     * важнее внешнего — «от» интеграла, а не вся формула). null — сюда ставить
-     * нельзя: в самого себя или за пределами панели.
-     */
-    private Drop dropAt(Set<Block.Slot> own, Block block, Point p) {
+    // черта вставки — на том месте полотна, куда встанет блок
+    private void showMarker() {
+        markerRect.setVisible(marker != null);
+        if (marker != null) {
+            markerRect.setX(marker.getMinX());
+            markerRect.setY(marker.getMinY());
+            markerRect.setWidth(marker.getWidth());
+            markerRect.setHeight(marker.getHeight());
+            markerRect.setFill(Theme.fx(Theme.drop()));
+        }
+    }
+
+    // куда встанет блок если его отпустить в точке p полотна: у ближайшей
+    // границы элементов того слота над которым стоит курсор (вложенный слот
+    // важнее внешнего — «от» интеграла, а не вся формула). null — сюда ставить
+    // нельзя: в самого себя или за пределами панели
+    private Drop dropAt(Set<Block.Slot> own, Block block, Point2D p) {
         if (block.kind == Block.Kind.TEXT) return null; // поле не перетаскивают — его правят текстом
         if (!dropsAllowedAt(p)) return null;
         Block.Slot slot = root;
@@ -594,19 +514,19 @@ public class BlockPanel extends JScrollPane {
             }
         }
         if (own.contains(slot)) return null;
-        // большой оператор всегда последний в слоте: всё, что после него, — его выражение
+        // большой оператор всегда последний в слоте: всё что после него — его выражение
         if (block.kind.consumesRest()) {
             Block.Slot end = endSlot(slot); // конец слота может оказаться внутри самого блока — тогда он остаётся на месте
             return own.contains(end) ? null : new Drop(end, null, false);
         }
         Item nearest = null;
         boolean after = false;
-        int best = Integer.MAX_VALUE;
+        double best = Double.MAX_VALUE;
         for (Item item : items) {
             if (item.place().slot() != slot) continue;
-            Rectangle r = bounds(item.component());
-            int left = Math.abs(p.x - r.x);
-            int right = Math.abs(p.x - r.x - r.width);
+            Rectangle2D r = bounds(item.node());
+            double left = Math.abs(p.getX() - r.getMinX());
+            double right = Math.abs(p.getX() - r.getMaxX());
             if (left < best) {
                 best = left;
                 nearest = item;
@@ -625,14 +545,14 @@ public class BlockPanel extends JScrollPane {
         return new Drop(slot, nearest.block(), after);
     }
 
-    /** Блок можно отпустить только над областью блоков (полотно и свободное место под ним). */
-    private boolean dropsAllowedAt(Point p) {
-        int width = Math.max(canvas.getWidth(), getViewport().getWidth());
-        int height = Math.max(canvas.getHeight(), getViewport().getHeight());
-        return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height;
+    // блок можно отпустить только над областью блоков (полотно и свободное место под ним)
+    private boolean dropsAllowedAt(Point2D p) {
+        double width = Math.max(canvas.getWidth(), sheet.getWidth());
+        double height = Math.max(canvas.getHeight(), sheet.getHeight());
+        return p.getX() >= 0 && p.getY() >= 0 && p.getX() < width && p.getY() < height;
     }
 
-    /** Конец слота: если слот заканчивается большим оператором — конец его выражения. */
+    // конец слота: если слот заканчивается большим оператором — конец его выражения
     private static Block.Slot endSlot(Block.Slot slot) {
         for (int i = slot.items.size() - 1; i >= 0; i--) {
             Block b = slot.items.get(i);
@@ -641,46 +561,36 @@ public class BlockPanel extends JScrollPane {
         return slot;
     }
 
-    /** Черта в месте вставки: у той границы элемента слота, к которой привязан блок. */
-    private Rectangle marker(Drop d) {
+    // черта в месте вставки: у той границы элемента слота к которой привязан блок
+    private Rectangle2D marker(Drop d) {
         Item item = d.anchor() == null ? lastItem(d.slot()) : item(d.anchor());
         if (item == null) return null;
-        Rectangle r = bounds(item.component());
-        int x = d.anchor() == null || d.after() ? r.x + r.width : r.x;
-        return new Rectangle(x - 1, r.y - 3, 3, r.height + 6);
+        Rectangle2D r = bounds(item.node());
+        double x = d.anchor() == null || d.after() ? r.getMaxX() : r.getMinX();
+        return new Rectangle2D(x - 1, r.getMinY() - 3, 3, r.getHeight() + 6);
     }
 
     private Item item(Block block) {
-        for (Item item : items) {
-            if (item.block() == block) return item;
-        }
-        return null;
+        return items.stream().filter(item -> item.block() == block).findFirst().orElse(null);
     }
 
-    /** Последний показанный элемент слота. */
+    // последний показанный элемент слота
     private Item lastItem(Block.Slot slot) {
-        Item last = null;
-        for (Item item : items) {
-            if (item.place().slot() == slot) last = item;
-        }
-        return last;
+        return items.stream().filter(item -> item.place().slot() == slot).reduce((first, last) -> last).orElse(null);
     }
 
-    /** Границы компонента в координатах полотна. */
-    private Rectangle bounds(Component c) {
-        Rectangle r = new Rectangle(c.getX(), c.getY(), c.getWidth(), c.getHeight());
-        for (Container p = c.getParent(); p != null && p != canvas; p = p.getParent()) r.translate(p.getX(), p.getY());
-        return r;
+    // границы элемента в координатах полотна
+    Rectangle2D bounds(Node node) {
+        Point2D at = sheet.sceneToLocal(node.localToScene(0, 0));
+        return new Rectangle2D(at.getX(), at.getY(), node.getLayoutBounds().getWidth(), node.getLayoutBounds().getHeight());
     }
 
-    /** Точка события мыши в координатах полотна. */
-    private Point point(MouseEvent e) {
-        Point p = e.getPoint();
-        for (Component c = e.getComponent(); c != null && c != canvas; c = c.getParent()) p.translate(c.getX(), c.getY());
-        return p;
+    // точка события мыши в координатах полотна
+    private Point2D point(MouseEvent e) {
+        return sheet.sceneToLocal(e.getSceneX(), e.getSceneY());
     }
 
-    /** Переставляет блок на место target и сообщает слушателям. */
+    // переставляет блок на место target и сообщает слушателям
     private void move(Block block, Drop target) {
         Place from = find(root, block);
         if (from == null || target.anchor() == block) return;
@@ -689,12 +599,13 @@ public class BlockPanel extends JScrollPane {
         list.remove(block);
         int at = target.anchor() == null ? list.size() : list.indexOf(target.anchor()) + (target.after() ? 1 : 0);
         list.add(at, block);
-        // соседние поля склеиваются: в слоте, откуда блок унесли, и на новом месте
+        // соседние поля склеиваются: в слоте откуда блок унесли, и на новом месте
         List<Block> placed = Block.normalized(list);
-        List<Block> left = source == target.slot() ? placed : Block.normalized(without(source, block));
-        if (same(source.items, left) && same(target.slot().items, placed)) return; // отпущен там же, где был
-        // курсор был в поле блоков — переходит в поле после переставленного блока; иначе остаётся, где был
-        boolean focus = active != null && active.field().isFocusOwner();
+        List<Block> left = source == target.slot() ? placed
+                : Block.normalized(source.items.stream().filter(b -> b != block).toList());
+        if (same(source.items, left) && same(target.slot().items, placed)) return; // отпущен там же где был
+        // курсор был в поле блоков — переходит в поле после переставленного блока; иначе остаётся где был
+        boolean focus = active != null && active.field().isFocused();
         source.items.clear();
         source.items.addAll(left);
         target.slot().items.clear();
@@ -703,14 +614,7 @@ public class BlockPanel extends JScrollPane {
         fire();
     }
 
-    /** Слот без одного блока. */
-    private static List<Block> without(Block.Slot slot, Block block) {
-        List<Block> rest = new ArrayList<>(slot.items);
-        rest.remove(block);
-        return rest;
-    }
-
-    /** Одинаковые ли последовательности блоков: та же конструкция в каждом месте, у полей — тот же текст. */
+    // одинаковые ли последовательности блоков: та же конструкция в каждом месте, у полей — тот же текст
     private static boolean same(List<Block> a, List<Block> b) {
         if (a.size() != b.size()) return false;
         for (int i = 0; i < a.size(); i++) {
@@ -722,291 +626,257 @@ public class BlockPanel extends JScrollPane {
         return true;
     }
 
-    /** Корневой слот — вся формула (для проверок). */
+    // корневой слот — вся формула (для проверок)
     Block.Slot root() {
         return root;
     }
 
-    /** Рамка блока на панели (для проверок). */
-    JComponent frame(Block block) {
+    // рамка блока на панели (для проверок)
+    Region frame(Block block) {
         Item item = item(block);
-        return item == null ? null : item.component();
+        return item == null ? null : (Region) item.node();
     }
 
-    /** Место, куда встанет блок, если его отпустить в точке p полотна; null — сюда ставить нельзя (для проверок). */
-    Drop dropAt(Block block, Point p) {
+    // поля ввода в порядке следования на панели (для проверок)
+    List<TextField> fieldNodes() {
+        return fields.stream().map(FieldRef::field).toList();
+    }
+
+    // элементы полотна в порядке следования (для проверок)
+    List<Node> canvasItems() {
+        return List.copyOf(canvas.getChildren());
+    }
+
+    // ширина полотна (для проверок раскладки)
+    double canvasWidth() {
+        return canvas.getWidth();
+    }
+
+    // место куда встанет блок если его отпустить в точке p полотна; null — сюда ставить нельзя (для проверок)
+    Drop dropAt(Block block, Point2D p) {
         Set<Block.Slot> own = new HashSet<>();
         Drag.collect(block, own);
         return dropAt(own, block, p);
     }
 
-    /** Перетаскивание без мыши: блок переносится туда, куда указывает точка p полотна (для проверок). */
-    void dragTo(Block block, Point p) {
-        Drag d = startDrag(block, frame(block));
+    // перетаскивание без мыши: блок переносится туда куда указывает точка p полотна (для проверок)
+    void dragTo(Block block, Point2D p) {
+        Region frame = frame(block);
+        frame.pseudoClassStateChanged(DRAGGED, true);
+        Drag d = new Drag(block, frame);
         track(d, p);
-        Drop target = d.drop;
-        endDrag(d);
-        if (target != null) move(block, target);
+        finish(d);
     }
 
     // --- блоки ---
 
-    /** Рамка блока: цвет по типу, шапка с названием и кнопкой «×», внутри — слоты. */
-    private JComponent view(Block b) {
-        JPanel frame = new JPanel(new BorderLayout(0, 1));
-        frame.setBackground(Theme.tint(b.kind));
-        frame.setBorder(frameBorder(b.kind, false));
-        JLabel title = new JLabel(b.title());
-        title.setFont(scaled(NOTE_FONT, 11));
-        title.setForeground(Theme.note());
-        JPanel header = header(b, title);
+    // рамка блока: цвет по типу, шапка с названием и кнопкой «×», внутри — слоты
+    private Region view(Block b) {
+        VBox frame = new VBox();
+        frame.getStyleClass().add("block");
+        frame.setStyle("-tint: " + Theme.web(Theme.tint(b.kind)) + "; -edge: " + Theme.web(Theme.line(b.kind)) + ";");
+        frame.setSpacing(1);
+        Label title = new Label(b.title());
+        title.setFont(sans(11));
+        title.getStyleClass().add("title");
+        Node header = header(b, title);
         draggable(header, title, b, frame);
-        frame.add(header, BorderLayout.NORTH);
-        frame.add(body(b), BorderLayout.CENTER);
+        frame.getChildren().addAll(header, body(b));
         return frame;
     }
 
-    private static Border frameBorder(Block.Kind kind, boolean dragged) {
-        return new CompoundBorder(new LineBorder(dragged ? Theme.dragLine() : Theme.line(kind)),
-                new EmptyBorder(1, 5, 5, 5));
-    }
-
-    private JComponent body(Block b) {
+    private Node body(Block b) {
         return switch (b.kind) {
-            case FRAC -> fraction(b);
-            case SQRT -> radical(b, false);
-            case ROOT -> radical(b, true);
-            case POWER -> script(b, "^", false, true);
-            case INDEX -> script(b, "_", true, false);
-            case POWER_INDEX -> script(b, "", true, true);
+            case FRAC -> column(slot(b.slots.get(0)), rule(), slot(b.slots.get(1)));
+            case SQRT -> row(sign("\u221A"), slot(b.slots.get(0), FIELD_TIP, 0, true));
+            case ROOT -> row(slot(b.slots.get(0)), sign("\u221A"), slot(b.slots.get(1), FIELD_TIP, 0, true));
+            case POWER -> row(slot(b.slots.get(0)), mark("^"), column(slot(b.slots.get(1)), strut(px(10))));
+            case INDEX -> row(slot(b.slots.get(0)), mark("_"), column(strut(px(10)), slot(b.slots.get(1))));
+            case POWER_INDEX -> row(slot(b.slots.get(0)), column(slot(b.slots.get(1)), slot(b.slots.get(2))));
             case INTEGRAL, SUM, PROD -> bigOp(b);
             case LIM -> lim(b);
-            case BRACKETS -> brackets(b);
+            case BRACKETS -> row(sign(String.valueOf(b.open)), slot(b.slots.get(0)), sign(String.valueOf(b.close)));
             case ACCENT -> accent(b);
-            case FUNCTION -> function(b);
+            case FUNCTION -> row(slot(b.slots.get(0), "Имя функции: sin, cos, exp, ln, log", 0, false),
+                    column(strut(px(9)), slot(b.slots.get(1), "Основание логарифма — цифра или буква", 0, false)),
+                    sign("("), slot(b.slots.get(2)), sign(")"));
             case MATRIX -> matrixView(b);
             default -> throw new IllegalStateException("У текстового блока нет рамки: " + b.kind);
         };
     }
 
-    /** Шапка блока: название слева, кнопка «×» справа. */
-    private JPanel header(Block b, JLabel title) {
-        JPanel header = new JPanel(new BorderLayout(0, 0));
-        header.setOpaque(false);
-        header.add(title, BorderLayout.WEST);
-        JButton remove = new JButton("\u00D7");
-        remove.setFont(scaled(new Font(Font.SANS_SERIF, Font.PLAIN, 14), 14));
-        remove.setForeground(Theme.note());
-        remove.setContentAreaFilled(false);
-        remove.setBorder(new EmptyBorder(0, 4, 0, 0));
-        remove.setToolTipText("Удалить блок");
-        remove.setFocusable(false); // курсор остаётся в поле
-        remove.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        remove.addActionListener(e -> delete(b));
-        header.add(remove, BorderLayout.EAST);
-        return header;
+    // шапка блока: название слева, кнопка «×» справа
+    private Node header(Block b, Label title) {
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        Button remove = new Button("\u00D7");
+        remove.getStyleClass().add("remove");
+        remove.setFont(sans(14));
+        remove.setTooltip(new Tooltip("Удалить блок"));
+        remove.setFocusTraversable(false); // курсор остаётся в поле
+        remove.setCursor(Cursor.HAND);
+        remove.setOnAction(e -> delete(b));
+        return new HBox(title, gap, remove);
     }
 
-    /** Дробь: числитель над чертой, знаменатель под ней; высота каждой части — по содержимому. */
-    private JComponent fraction(Block b) {
-        return column(new SlotView(b.slots.get(0)), stretch(new JSeparator()), new SlotView(b.slots.get(1)));
-    }
-
-    /** Корень: [степень] √ — подкоренное выражение с чертой сверху. */
-    private JComponent radical(Block b, boolean degree) {
-        JPanel p = row();
-        if (degree) p.add(new SlotView(b.slots.get(0)));
-        p.add(sign("\u221A"));
-        p.add(new SlotView(b.slots.get(b.slots.size() - 1), true));
+    // интеграл, сумма, произведение: знак, [по], пределы (до над от) и выражение
+    private Node bigOp(Block b) {
+        boolean integral = b.kind == Block.Kind.INTEGRAL;
+        int first = integral ? 0 : 1;
+        HBox p = row(sign(b.variant));
+        if (!integral) p.getChildren().add(slot(b.slots.get(0)));
+        p.getChildren().add(column(slot(b.slots.get(first + 1)), slot(b.slots.get(first))));
+        p.getChildren().add(slot(b.slots.get(first + 2)));
         return p;
     }
 
-    /** Степень и/или индекс: основание, затем показатель (приподнят) и индекс (опущен). */
-    private JComponent script(Block b, String mark, boolean sub, boolean sup) {
-        JPanel p = row(new SlotView(b.slots.get(0)));
-        if (sub && sup) {
-            p.add(column(new SlotView(b.slots.get(1)), new SlotView(b.slots.get(2))));
-        } else {
-            int lift = px(10);
-            p.add(mark(mark));
-            p.add(sup
-                    ? column(new SlotView(b.slots.get(1)), Box.createVerticalStrut(lift))
-                    : column(Box.createVerticalStrut(lift), new SlotView(b.slots.get(1))));
+    // предел, максимум, минимум: знак с условием снизу, затем выражение
+    private Node lim(Block b) {
+        return row(column(mark(b.variant.isEmpty() ? "lim" : b.variant),
+                row(slot(b.slots.get(1)), mark("\u2192"), slot(b.slots.get(2)))), slot(b.slots.get(0)));
+    }
+
+    // матрица: клетки по строкам и столбцам между скобками; в любую клетку можно вписать буквы или перетащить блок
+    private Node matrixView(Block b) {
+        GridPane grid = new GridPane();
+        grid.setHgap(6);
+        grid.setVgap(4);
+        for (int i = 0; i < b.slots.size(); i++) {
+            Node cell = slot(b.slots.get(i), "Клетка матрицы", CELL_WIDTH, false);
+            grid.add(cell, i % b.cols, i / b.cols);
+            GridPane.setHalignment(cell, HPos.CENTER);
+            GridPane.setValignment(cell, VPos.CENTER);
         }
-        return p;
-    }
-
-    /** Интеграл, сумма, произведение: знак, [по], пределы (до над от) и выражение. */
-    private JComponent bigOp(Block b) {
-        int first = b.kind == Block.Kind.INTEGRAL ? 0 : 1;
-        JPanel p = row(sign(b.variant));
-        if (first == 1) p.add(new SlotView(b.slots.get(0)));
-        p.add(column(new SlotView(b.slots.get(first + 1)), new SlotView(b.slots.get(first))));
-        p.add(new SlotView(b.slots.get(first + 2)));
-        return p;
-    }
-
-    /** Предел, максимум, минимум: знак с условием снизу, затем выражение. */
-    private JComponent lim(Block b) {
-        JPanel condition = row(new SlotView(b.slots.get(1)), mark("\u2192"), new SlotView(b.slots.get(2)));
-        return row(column(mark(b.variant.isEmpty() ? "lim" : b.variant), condition), new SlotView(b.slots.get(0)));
-    }
-
-    private JComponent brackets(Block b) {
-        return row(sign(String.valueOf(b.open)), new SlotView(b.slots.get(0)), sign(String.valueOf(b.close)));
-    }
-
-    /** Функция: имя, ниже справа — основание (у логарифма), затем аргумент в скобках: sin(x), log₂(x). */
-    private JComponent function(Block b) {
-        JPanel p = row(new SlotView(b.slots.get(0), "Имя функции: sin, cos, exp, ln, log"));
-        p.add(column(Box.createVerticalStrut(px(9)),
-                new SlotView(b.slots.get(1), "Основание логарифма — цифра или буква")));
-        p.add(sign("("));
-        p.add(new SlotView(b.slots.get(2)));
-        p.add(sign(")"));
-        return p;
-    }
-
-    /** Матрица: клетки по строкам и столбцам между скобками; в любую клетку можно вписать буквы или перетащить блок. */
-    private JComponent matrixView(Block b) {
-        JPanel grid = new JPanel(new GridLayout(b.rows, b.cols, 6, 4));
-        grid.setOpaque(false);
-        for (Block.Slot cell : b.slots) grid.add(new SlotView(cell, "Клетка матрицы", CELL_WIDTH));
         return row(sign(String.valueOf(b.open)), grid, sign(String.valueOf(b.close)));
     }
 
-    /** Акцент: значок над выражением. */
-    private JComponent accent(Block b) {
-        String glyph = switch (b.variant) {
-            case "vec" -> "\u2192";
-            case "hat" -> "\u02C6";
-            case "tilde" -> "\u02DC";
-            case "dot" -> "\u02D9";
-            case "ddot" -> "\u00A8";
-            case "dddot" -> "\u22EF";
-            case "acute" -> "\u00B4";
-            case "grave" -> "\u0060";
-            case "check" -> "\u02C7";
-            case "breve" -> "\u02D8";
-            default -> "\u00AF";
-        };
-        JLabel mark = new JLabel(glyph, SwingConstants.CENTER);
-        mark.setFont(scaled(new Font(Font.SERIF, Font.PLAIN, 22), 22));
-        mark.setForeground(Theme.label());
-        return column(stretch(mark), new SlotView(b.slots.get(0)));
+    // акцент: значок над выражением
+    private Node accent(Block b) {
+        Label mark = new Label(ACCENT_GLYPHS.getOrDefault(b.variant, "\u00AF"));
+        mark.setFont(serif(22, FontPosture.REGULAR));
+        mark.setAlignment(Pos.CENTER);
+        mark.setMaxWidth(Double.MAX_VALUE); // растянуть на всю ширину столбца
+        mark.setTextFill(Theme.fx(Theme.label()));
+        return column(mark, slot(b.slots.get(0)));
     }
 
     // --- элементы блока ---
 
-    /** Слот: подпись слева (если есть), затем поля и вложенные блоки; с чертой сверху — подкоренное выражение. Подсвечивается, когда в нём курсор или куда отпустят блок. */
-    private final class SlotView extends JPanel {
+    private SlotView slot(Block.Slot slot) {
+        return new SlotView(slot, FIELD_TIP, 0, false);
+    }
+
+    // tip — подсказка у полей слота, minWidth — минимальная ширина (у клеток матрицы), overline — черта сверху у корня
+    private SlotView slot(Block.Slot slot, String tip, int minWidth, boolean overline) {
+        return new SlotView(slot, tip, minWidth, overline);
+    }
+
+    // слот: подпись слева (если есть), затем поля и вложенные блоки; с чертой
+    // сверху — подкоренное выражение. подсвечивается когда в нём курсор или
+    // куда отпустят блок
+    private final class SlotView extends HBox {
         final Block.Slot slot;
-        private boolean active;
-        private boolean target;
 
-        SlotView(Block.Slot slot, boolean overline) {
-            this(slot, FIELD_TIP, 0, overline);
-        }
-
-        SlotView(Block.Slot slot) {
-            this(slot, false);
-        }
-
-        /** Слот с подсказкой полей tip (имя функции, её основание). */
-        SlotView(Block.Slot slot, String tip) {
-            this(slot, tip, 0, false);
-        }
-
-        /** Слот с подсказкой полей tip и наименьшей шириной minWidth (клетка матрицы). */
-        SlotView(Block.Slot slot, String tip, int minWidth) {
-            this(slot, tip, minWidth, false);
-        }
-
-        private SlotView(Block.Slot slot, String tip, int minWidth, boolean overline) {
+        SlotView(Block.Slot slot, String tip, int minWidth, boolean overline) {
+            getStyleClass().add("slot");
+            setAlignment(Pos.CENTER_LEFT);
             this.slot = slot;
-            setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
-            setOpaque(false);
-            setBorder(SLOT_IDLE);
-            if (!slot.label.isEmpty()) add(label(slot.label));
-            JComponent content = row(components(slot, tip).toArray(new Component[0]));
-            if (overline) content = column(stretch(new JSeparator()), content); // корневая черта: √‾‾‾
-            if (minWidth > 0) {
-                int pad = Math.max(0, (minWidth - content.getPreferredSize().width) / 2);
-                content.setBorder(new EmptyBorder(0, pad, 0, pad));
-            }
-            add(content);
+            setMinWidth(minWidth);
+            if (!slot.label.isEmpty()) getChildren().add(slotLabel(slot.label));
+            Node content = row(components(slot, tip).toArray(new Node[0]));
+            if (overline) content = column(rule(), content); // корневая черта: √‾‾‾
+            getChildren().add(content);
             slotViews.add(this);
         }
 
         void setActive(boolean on) {
-            active = on;
-            updateBorder();
-        }
-
-        void setTarget(boolean on) {
-            target = on;
-            updateBorder();
-        }
-
-        private void updateBorder() {
-            setBorder(target ? slotBorder(true) : active ? slotBorder(false) : SLOT_IDLE);
+            pseudoClassStateChanged(ACTIVE, on);
         }
     }
 
-    /** Подпись слота фиксированной ширины, прижата к полю. */
-    private JLabel label(String text) {
-        JLabel label = new JLabel(text, SwingConstants.RIGHT);
-        label.setFont(scaled(NOTE_FONT, 11));
-        label.setForeground(Theme.note());
-        Dimension size = new Dimension(px(LABEL_WIDTH), label.getPreferredSize().height);
-        label.setPreferredSize(size);
-        label.setMaximumSize(size);
+    // подпись слота фиксированной ширины, прижата вправо к полю
+    private Label slotLabel(String text) {
+        Label label = new Label(text);
+        label.setFont(sans(11));
+        label.getStyleClass().add("slot-label");
+        label.setAlignment(Pos.CENTER_RIGHT);
+        label.setPrefWidth(px(LABEL_WIDTH));
+        label.setMaxWidth(px(LABEL_WIDTH));
         return label;
     }
 
-    /** Растянуть по ширине в вертикальном столбце: черта дроби, корневая черта, значок акцента. */
-    private static <T extends JComponent> T stretch(T component) {
-        component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
-        return component;
-    }
-
-    /** Строка элементов; если места больше, чем нужно, — по центру. */
-    private static JPanel row(Component... items) {
-        JPanel p = new JPanel();
-        p.setOpaque(false);
-        p.setLayout(new BoxLayout(p, BoxLayout.X_AXIS));
-        p.add(Box.createHorizontalGlue());
-        for (Component c : items) p.add(c);
-        p.add(Box.createHorizontalGlue());
+    // строка элементов; более низкие держатся по середине высоты ряда
+    private static HBox row(Node... items) {
+        HBox p = new HBox(items);
+        p.setAlignment(Pos.CENTER_LEFT);
         return p;
     }
 
-    private static JPanel column(Component... items) {
-        JPanel p = new JPanel();
-        p.setOpaque(false);
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        for (Component c : items) p.add(c);
+    // столбец: более узкие элементы стоят по центру, как и раньше на BoxLayout; надписи и растянутые линии — слева
+    private static VBox column(Node... items) {
+        VBox p = new VBox();
+        for (Node c : items) {
+            boolean wide = c instanceof Label || c instanceof Region r && r.getMaxWidth() == Double.MAX_VALUE;
+            if (wide) p.getChildren().add(c);
+            else p.getChildren().add(centered(c));
+        }
         return p;
     }
 
-    /** Крупный знак блока: √, ∫, скобка. */
-    private JLabel sign(String text) {
-        JLabel label = new JLabel(text);
-        label.setFont(scaled(SIGN_FONT, 30));
-        return fit(label);
+    private static HBox centered(Node node) {
+        HBox box = new HBox(node);
+        box.setAlignment(Pos.CENTER);
+        box.setMaxWidth(Double.MAX_VALUE);
+        return box;
     }
 
-    /** Мелкий знак между слотами: ^, _, →, lim. */
-    private JLabel mark(String text) {
-        JLabel label = new JLabel(text);
-        label.setFont(scaled(MARK_FONT, 18));
-        label.setForeground(Theme.note());
-        return fit(label);
+    // линия: черта дроби или черта корня, растягивается на ширину столбца
+    private Region rule() {
+        Region line = new Region();
+        line.getStyleClass().add("rule");
+        line.setMaxWidth(Double.MAX_VALUE);
+        return line;
     }
 
-    /** Подпись своего размера — не растягивается в столбце. */
-    private static JLabel fit(JLabel label) {
-        label.setMaximumSize(label.getPreferredSize());
+    // пустышка заданной высоты: приподнимает или опускает слот индекса
+    private static Region strut(int height) {
+        Region strut = new Region();
+        strut.setPrefHeight(height);
+        strut.setMinHeight(height);
+        strut.setMaxHeight(height);
+        return strut;
+    }
+
+    // крупный знак блока: √, ∫, скобка
+    private Label sign(String text) {
+        Label label = new Label(text);
+        label.setFont(serif(30, FontPosture.REGULAR));
         return label;
+    }
+
+    // мелкий знак между слотами: ^, _, →, lim
+    private Label mark(String text) {
+        Label label = new Label(text);
+        label.setFont(serif(18, FontPosture.ITALIC));
+        label.getStyleClass().add("mark");
+        return label;
+    }
+
+    // --- шрифты и размеры с учётом масштаба ---
+
+    private int px(double value) {
+        return (int) Math.round(value * scale);
+    }
+
+    private Font mono(double size) {
+        return Font.font("Courier New", size * scale);
+    }
+
+    private Font sans(double size) {
+        return Font.font("Arial", size * scale);
+    }
+
+    private Font serif(double size, FontPosture posture) {
+        return Font.font("Times New Roman", posture, size * scale);
     }
 }

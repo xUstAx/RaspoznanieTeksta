@@ -6,18 +6,16 @@ import formulagen.Lexer.Token;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Рекурсивный нисходящий парсер: список токенов -> AST формулы.
- *
- * Грамматика:
- *   row   := item*
- *   item  := atom (('^' arg) | ('_' arg))*
- *   arg   := '{' row '}' | atom-simple
- *   atom  := NUM | NAME | OPER | '(' row ')' | '[' row ']'
- *          | frac{row}{row} | sqrt{row} | root{row}{row} | abs{row}
- *          | norm/floor/ceil{row} | bar/vec/hat/tilde/dot/ddot/dddot/acute/grave/check/breve{row}
- *          | matrix/pmatrix/bmatrix/Bmatrix/vmatrix{клетки, …; …}
- */
+// рекурсивный нисходящий парсер: список токенов -> дерево формулы
+//
+// грамматика:
+// row   := item*
+// item  := atom (('^' arg) | ('_' arg))*
+// arg   := '{' row '}' | atom-simple
+// atom  := NUM | NAME | OPER | '(' row ')' | '[' row ']'
+//        | frac{row}{row} | sqrt{row} | root{row}{row} | abs{row}
+//        | norm/floor/ceil{row} | bar/vec/hat/tilde/dot/ddot/dddot/acute/grave/check/breve{row}
+//        | matrix/pmatrix/bmatrix/Bmatrix/vmatrix{клетки, …; …}
 final class Parser {
 
     private final List<Token> tokens;
@@ -27,7 +25,7 @@ final class Parser {
         this.tokens = tokens;
     }
 
-    /** Разбирает строку описания в AST. Бросает FormulaException. */
+    // разбирает строку описания в AST. бросает FormulaException
     static Ast.Row parse(String src) {
         Parser p = new Parser(Lexer.tokenize(src));
         Ast.Row row = p.parseRow(null);
@@ -51,15 +49,9 @@ final class Parser {
         return t;
     }
 
-    private boolean match(Kind kind) {
-        Token t = peek();
-        if (t != null && t.kind() == kind) { pos++; return true; }
-        return false;
-    }
-
     // --- грамматика ---
 
-    /** Разбирает последовательность до конца ввода или закрывающей скобки stop (в клетках матрицы — ещё до запятой и точки с запятой). */
+    // разбирает последовательность до конца ввода или закрывающей скобки stop (в клетках матрицы — ещё до запятой и точки с запятой)
     private Ast.Row parseRow(Kind stop) {
         return parseRow(stop, false);
     }
@@ -112,7 +104,7 @@ final class Parser {
         return node;
     }
 
-    /** Аргумент индекса: {последовательность} или один простой элемент. */
+    // аргумент индекса: {последовательность} или один простой элемент
     private Ast parseArg() {
         Token t = peek();
         if (t == null) throw new FormulaException("После ^ или _ ожидается аргумент");
@@ -158,7 +150,7 @@ final class Parser {
         }
     }
 
-    /** Скобочная группа с сохранением вида скобок. */
+    // скобочная группа с сохранением вида скобок
     private Ast.Group group(char open, Kind stopKind, char close) {
         Ast.Row inner = parseRow(stopKind);
         Token end = peek();
@@ -169,7 +161,7 @@ final class Parser {
         return new Ast.Group(open, inner, close);
     }
 
-    /** Операция с условием снизу: уже lim/max/min/sup/inf либо имя функции из того же списка, после которого стоит нижний индекс. */
+    // операция с условием снизу: уже lim/max/min/sup/inf либо имя функции из того же списка, после которого стоит нижний индекс
     private static boolean underOp(Ast base) {
         return base instanceof Ast.BigOp big ? big.under()
                 : base instanceof Ast.Func f && Lexer.UNDER_OPS.contains(f.name());
@@ -179,7 +171,7 @@ final class Parser {
         return base instanceof Ast.BigOp big ? big.unicode() : ((Ast.Func) base).name();
     }
 
-    /** Превращает NAME-токен в узел: конструкция, функция, большая операция или переменная. */
+    // превращает NAME-токен в узел: конструкция, функция, большая операция или переменная
     private Ast nameToNode(Token t) {
         String name = t.text();
         switch (name) {
@@ -234,7 +226,7 @@ final class Parser {
         }
     }
 
-    /** Обязательный аргумент в фигурных скобках: frac{…}{…}, sqrt{…}. */
+    // обязательный аргумент в фигурных скобках: frac{…}{…}, sqrt{…}
     private Ast bracedArg(String what) {
         Token t = peek();
         if (t == null || t.kind() != Kind.LBRACE) {
@@ -246,10 +238,8 @@ final class Parser {
         return inner;
     }
 
-    /**
-     * Матрица: pmatrix{a, b; c, d} — запятая разделяет клетки строки,
-     * точка с запятой — строки; имя задаёт скобки.
-     */
+    // матрица: pmatrix{a, b; c, d} — запятая разделяет клетки строки,
+    // точка с запятой — строки; имя задаёт скобки
     private Ast.Matrix matrix(String name) {
         char open;
         char close;

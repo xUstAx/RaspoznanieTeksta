@@ -16,24 +16,22 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Мост в Word: буфер обмена и файл для Word.
- *
- * Оба получают формулу в записи MathML внутри HTML — Word сам превращает её
- * в родное уравнение из своих объектов (дробь, корень, крупный оператор,
- * скобка, функция, матрица), причём пустые поля блоков становятся пустыми
- * полями-заглушками. Внутреннюю разметку Word (OMML) из HTML он не понимает —
- * проверено настоящим Word: оставался только текст формулы.
- *
- * {@link #mathMlToOmml} — перевод MathML во внутреннюю разметку Word через
- * офисный конвертер MML2OMML.XSL; программе для вставки он не нужен, служит
- * чтобы посмотреть внутреннюю запись формулы (и в автоматических проверках).
- */
+// мост в Word: буфер обмена и файл
+//
+// в обоих случаях формула идёт как MathML внутри HTML, Word сам превращает её в
+// родное уравнение из своих объектов (дробь, корень, крупный оператор, скобка,
+// функция, матрица), пустые поля блоков становятся пустыми полями-заглушками.
+// внутреннюю разметку Word (OMML) из HTML он не понимает, проверено настоящим Word:
+// оставался только текст формулы
+//
+// mathMlToOmml переводит MathML во внутреннюю разметку Word через офисный конвертер
+// MML2OMML.XSL. для вставки она не нужна, так просто посмотреть что у Word внутри
+// (да и в автопроверках пригождается)
 public final class WordBridge {
 
     static {
         // офисный MML2OMML.XSL использует XPath с 11 группами, а JDK 17+
-        // по умолчанию ограничивает их десятью — поднимаем лимит
+        // по умолчанию ограничевает их десятью — поднимаем лимит
         System.setProperty("jdk.xml.xpathExprGrpLimit", "10000");
         System.setProperty("jdk.xml.xpathExprOpLimit", "10000");
         System.setProperty("jdk.xml.xpathTotalOpLimit", "10000");
@@ -41,7 +39,7 @@ public final class WordBridge {
 
     private WordBridge() {}
 
-    /** Кандидаты на расположение MML2OMML.XSL (Office 14/15/16, x86 и x64). */
+    // кандидаты на расположение MML2OMML.XSL (Office 14/15/16, x86 и x64)
     static List<Path> xslCandidates() {
         List<Path> out = new ArrayList<>();
         String pf = System.getenv("ProgramFiles");
@@ -58,7 +56,7 @@ public final class WordBridge {
         return out;
     }
 
-    /** Первый найденный офисный конвертер MathML → OMML, либо null. */
+    // первый найденный офисный конвертер MathML → OMML, либо null
     public static Path findMml2OmmlXsl() {
         for (Path p : xslCandidates()) {
             if (Files.isRegularFile(p)) return p;
@@ -66,11 +64,9 @@ public final class WordBridge {
         return null;
     }
 
-    /**
-     * Внутренняя разметка формулы Word (OMML) из MathML — через офисный XSLT.
-     * Возвращает фрагмент `<m:oMath>…</m:oMath>` с объявленным пространством
-     * имён Office Math.
-     */
+    // внутренняя разметка формулы Word (OMML) из MathML — через офисный XSLT.
+    // Возвращает фрагмент `<m:oMath>…</m:oMath>` с объявленным пространством
+    // имён Office Math
     public static String mathMlToOmml(String mathMl) throws Exception {
         Path xsl = findMml2OmmlXsl();
         if (xsl == null) {
@@ -107,20 +103,20 @@ public final class WordBridge {
         return fragment;
     }
 
-    /** HTML-страница с фрагментом, отмеченным маркерами начала и конца. */
+    // HTML-страница с фрагментом, отмеченным маркерами начала и конца
     static String page(String fragment) {
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<style>body{font-family:Cambria Math,serif;font-size:14pt}</style></head>"
                 + "<body><!--StartFragment-->" + fragment + "<!--EndFragment--></body></html>";
     }
 
-    /** Кладёт HTML-фрагмент в буфер обмена (вкус text/html) вместе с его текстовой записью для остальных приложений. */
+    // кладёт HTML-фрагмент в буфер обмена (вкус text/html) вместе с его текстовой записью для остальных приложений
     public static void copyHtml(String fragment, String plainText) {
         Toolkit.getDefaultToolkit().getSystemClipboard()
                 .setContents(htmlTransferable(page(fragment), plainText), null);
     }
 
-    /** Порция буфера обмена: HTML-страница с фрагментом — для Word, текстовая запись — для остальных программ. */
+    // порция буфера обмена: HTML-страница с фрагментом — для Word, текстовая запись — для остальных программ
     static java.awt.datatransfer.Transferable htmlTransferable(String html, String plainText) {
         byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
         return new java.awt.datatransfer.Transferable() {
@@ -146,32 +142,28 @@ public final class WordBridge {
         };
     }
 
-    /**
-     * Вкус буфера обмена с HTML в кодировке UTF-8 (она же объявлена в самом
-     * документе). Данные — байты: записывая их в системный формат «HTML Format»,
-     * Java добавляет свой заголовок с байтовыми смещениями, как программы Office.
-     * Строку она перед этим сериализует — и перед документом оказались бы
-     * лишние байты (проверено на настоящем буфере).
-     */
+    // вкус буфера обмена с HTML в кодировке UTF-8 (она же объявлена в самом
+    // документе). данные — байты: записывая их в системный формат «HTML Format»,
+    // Java добавляет свой заголовок с байтовыми смещениями, как программы Office.
+    // Строку она перед этим сериализует — и перед документом оказались бы
+    // лишние байты (проверено на настоящем буфере)
     public static final java.awt.datatransfer.DataFlavor HTML_FLAVOR =
             new java.awt.datatransfer.DataFlavor("text/html;class=\"[B\";charset=utf-8", "HTML");
 
-    /**
-     * Кладёт в буфер обмена уравнение для Word: HTML с формулой в записи
-     * MathML (Word собирает из неё родное уравнение) и обычный текст — его
-     * линейная запись — для остальных приложений.
-     * После этого в Word достаточно нажать Ctrl+V.
-     */
+    // кладёт в буфер обмена уравнение для Word: HTML с формулой в записи
+    // MathML (Word собирает из неё родное уравнение) и обычный текст — его
+    // линейная запись — для остальных приложений.
+    // После этого в Word достаточно нажать Ctrl+V
     public static void copyEquationForWord(String mathMl, String linearText) {
         copyHtml(mathMl, linearText);
     }
 
-    /** HTML-документ с формулой в записи MathML — Word открывает его документом с родным уравнением. */
+    // HTML-документ с формулой в записи MathML — Word открывает его документом с родным уравнением
     static String htmlDocument(String mathMl) {
         return page("<p>" + mathMl + "</p>");
     }
 
-    /** Сохраняет формулу как HTML-файл и открывает его в Word. */
+    // сохраняет формулу как HTML-файл и открывает его в Word
     public static File openInWord(String mathMl) throws Exception {
         File tmp = File.createTempFile("formula-", ".html");
         tmp.deleteOnExit();
@@ -180,7 +172,7 @@ public final class WordBridge {
         return tmp;
     }
 
-    /** Открывает файл в Word через COM (PowerShell); при ошибке — системный просмотрщик. */
+    // открывает файл в Word через COM (PowerShell); при ошибке — системный просмотрщик
     static void openInWordCom(File file) throws Exception {
         String path = file.getAbsolutePath().replace("'", "''");
         String script = "$w = New-Object -ComObject Word.Application; "

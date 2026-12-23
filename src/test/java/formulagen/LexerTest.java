@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** Тонкие места лексера: жадное распознавание имён и операторов. */
+// тонкие места лексера: жадное распознавание имён и операторов
 class LexerTest {
 
     private static void checkTokens(String src, Lexer.Kind... expected) {

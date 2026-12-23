@@ -9,22 +9,19 @@ import java.util.TreeMap;
 
 import static formulagen.RuWords.Tag.*;
 
-/**
- * Словарный разметщик: каждое слово ищется в словаре RuWords.
- *
- * Кроме словаря узнаются записи, которых в нём нет: латинские буквы, цифры
- * и знаки, написанные прямо в тексте («x», «2», «≤»), греческие буквы и
- * функции по имени («alpha», «sin»), скобки. Для этого служит собственная
- * таблица EXTRA — словарь RuWords менять нельзя, на его словах обучена сеть.
- * Совсем незнакомые слова остаются с ролью O (нейросетевой теггер умеет
- * угадывать их роль по контексту).
- */
+// словарный разметщик: каждое слово ищется в словаре RuWords
+//
+// кроме словаря узнаются вещи которых в нём нет: латинские буквы, цифры и знаки
+// написанные прямо в тексте («x», «2», «≤»), греческие буквы и функции по имени
+// («alpha», «sin»), скобки. для этого есть своя таблица EXTRA, сам словарь RuWords
+// трогать нельзя потому что на его словах обучена сеть. совсем незнакомые слова
+// остаются с ролью O, их роль потом пробует угадать нейросеть
 final class DictTagger implements WordTagger {
 
-    /** Слова, которых нет в RuWords. */
+    // слова, которых нет в RuWords
     private static final Map<String, RuWords.Tagged> EXTRA = buildExtra();
 
-    /** Знаки и скобки: запись в тексте → роль с payload. */
+    // знаки и скобки: запись в тексте → роль с payload
     private static final Map<String, RuWords.Tagged> SIGNS = buildSigns();
 
     private static void d(Map<String, RuWords.Tagged> m, String w, RuWords.Tag t, String p) {
@@ -121,7 +118,7 @@ final class DictTagger implements WordTagger {
         return out;
     }
 
-    /** Роль одного слова: EXTRA → словарь → знаки → буквы и цифры в тексте → незнакомое (O). */
+    // роль одного слова: EXTRA → словарь → знаки → буквы и цифры в тексте → незнакомое (O)
     static RuWords.Tagged tagOf(String w) {
         RuWords.Tagged t = EXTRA.get(w); // EXTRA может и уточнять словарное слово («криволинейный»)
         if (t == null) t = RuWords.DICT.get(w);
@@ -144,13 +141,13 @@ final class DictTagger implements WordTagger {
         return new RuWords.Tagged(w, O, "");
     }
 
-    /** Знакомо ли слово теггеру: незнакомые в нейрорежиме размечает сеть (знаки и скобки — знакомые). */
+    // знакомо ли слово теггеру: незнакомые в нейрорежиме размечает сеть (знаки и скобки — знакомые)
     static boolean known(String w) {
         RuWords.Tagged t = tagOf(w);
         return t.tag() != O || RuWords.DICT.containsKey(w) || EXTRA.containsKey(w) || SIGNS.containsKey(w);
     }
 
-    /** Имя греческой буквы в словаре лексера («α» → alpha); чего нет — возвращается как есть. */
+    // имя греческой буквы в словаре лексера («α» → alpha); чего нет — возвращается как есть
     static String greekName(String glyph) {
         for (Map.Entry<String, String> e : new TreeMap<>(Lexer.GREEK).entrySet()) {
             if (e.getValue().equals(glyph)) return e.getKey();

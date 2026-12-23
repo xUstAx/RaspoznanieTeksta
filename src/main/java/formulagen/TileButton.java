@@ -1,190 +1,134 @@
 package formulagen;
 
-import javax.swing.Icon;
-import javax.swing.JComponent;
-import javax.swing.JPopupMenu;
-import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.geom.RoundRectangle2D;
+import javafx.css.PseudoClass;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Cursor;
+import javafx.scene.control.Label;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextAlignment;
+
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
+import java.util.function.Consumer;
 
-/**
- * Кнопка в стиле ленты Office: рисунок сверху, подпись снизу (в две строки),
- * при наведении — светлая подложка. У кнопки со списком вариантов в правом
- * нижнем углу стрелка: щелчок по значку делает основное действие, щелчок по
- * углу открывает список.
- */
-final class TileButton extends JComponent {
+// кнопка в стиле ленты Office: рисунок сверху, подпись снизу (в две строки),
+// при наведении светлая подложка. у кнопки со списком вариантов в правом нижнем
+// углу стрелка: щелчок по рисунку делает основное действие, щелчок по углу
+// открывает список
+final class TileButton extends VBox {
 
-    private static final int SIDE = 4;
-    private static final int ICON_TOP = 5;
-    private static final int CAPTION_TOP = 3;
-    private static final int CAPTION_BOTTOM = 5;
-    /** Ширина полосы стрелки в правом нижнем углу. */
+    // ширина полосы стрелки в правом нижнем углу
     private static final int ARROW_AREA = 14;
-    /** Более широкая подпись переносится по словам. */
-    private static final int CAPTION_WIDTH = 78;
+    // более широкая подпись переносится по словам
+    private static final int CAPTION_WIDTH = 70;
+    private static final PseudoClass PRESSED = PseudoClass.getPseudoClass("pressed");
 
-    private final Icon icon;
-    private final List<String> lines = new ArrayList<>();
-    private final Font font;
-    private final FontMetrics metrics;
     private final Runnable action;
-    private final Supplier<JPopupMenu> menu;
-    private final Icon arrow = Icons.arrow();
-    private boolean hover;
-    private boolean pressed;
-    /** Наименьшая высота кнопки (0 — по содержимому). */
-    private int minHeight;
+    // открывает список вариантов у этой кнопки; null — списка нет
+    private final Consumer<TileButton> menu;
+    private final Label caption;
+    private final StackPane arrow;
 
-    TileButton(Icon icon, String caption, Runnable action) {
-        this(icon, caption, action, null);
+    TileButton(Icons.Picture icon, String text, Runnable action) {
+        this(icon, text, CAPTION_WIDTH, action, null);
     }
 
-    TileButton(Icon icon, String caption, Runnable action, Supplier<JPopupMenu> menu) {
-        this.icon = icon;
+    TileButton(Icons.Picture icon, String text, Runnable action, Consumer<TileButton> menu) {
+        this(icon, text, CAPTION_WIDTH, action, menu);
+    }
+
+    // limit — какой может быть строка подписи, шире она переносится. плитка не шире самой длинной строки
+    TileButton(Icons.Picture icon, String text, double limit, Runnable action, Consumer<TileButton> menu) {
+        getStyleClass().add("tile");
+        setAlignment(Pos.CENTER);
         this.action = action;
         this.menu = menu;
-        Font base = UIManager.getFont("Label.font");
-        this.font = base == null ? new Font(Font.SANS_SERIF, Font.PLAIN, 11)
-                : base.deriveFont(base.getSize2D() * 11f / 13f);
-        this.metrics = getFontMetrics(font);
-        lines.addAll(wrap(caption));
-        setFocusable(false); // курсор остаётся в поле формулы
-        setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                hover = true;
-                repaint();
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                hover = false;
-                pressed = false;
-                repaint();
-            }
-
-            @Override
-            public void mousePressed(MouseEvent e) {
-                if (!SwingUtilities.isLeftMouseButton(e)) return;
-                pressed = true;
-                repaint();
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                boolean fire = pressed && contains(e.getPoint());
-                pressed = false;
-                repaint();
-                if (fire) click(e.getX());
-            }
+        // размеры задаём здесь а не в app.css: высоту плиток сверяем ещё до того как стили дойдут до окна
+        setPadding(new Insets(5, 4, 5, 4));
+        Font font = Font.font(Theme.UI_FONT.getFamily(), Icons.SMALL);
+        caption = new Label(String.join("\n", wrap(text, font, limit)));
+        caption.getStyleClass().add("caption");
+        caption.setFont(font);
+        caption.setTextAlignment(TextAlignment.CENTER);
+        caption.setAlignment(Pos.CENTER);
+        caption.setPadding(new Insets(3, 0, 0, 0));
+        getChildren().addAll(icon.view(), caption);
+        if (menu != null) {
+            // стрелка лежит поверх кнопки и в раскладке не участвует
+            arrow = Icons.arrow().view();
+            arrow.setManaged(false);
+            getChildren().add(arrow);
+        } else {
+            arrow = null;
+        }
+        setFocusTraversable(false); // курсор остаётся в поле формулы
+        setCursor(Cursor.HAND);
+        setOnMousePressed(e -> {
+            if (e.isPrimaryButtonDown()) pseudoClassStateChanged(PRESSED, true);
+        });
+        setOnMouseReleased(e -> pseudoClassStateChanged(PRESSED, false));
+        setOnMouseExited(e -> pseudoClassStateChanged(PRESSED, false));
+        setOnMouseClicked(e -> {
+            if (menu != null && e.getX() >= getWidth() - ARROW_AREA) openMenu();
+            else doClick();
         });
     }
 
-    /** Щелчок по кнопке: у стрелки открывает список, иначе делает основное действие. */
-    private void click(int x) {
-        if (menu != null && x >= getWidth() - ARROW_AREA) openMenu();
-        else doClick();
-    }
-
-    /** Основное действие кнопки (для проверок — без мыши). */
+    // основное действие кнопки
     void doClick() {
         action.run();
     }
 
-    /** Список вариантов под кнопкой. */
+    // список вариантов под кнопкой
     void openMenu() {
-        if (menu == null) return;
-        menu.get().show(this, 0, getHeight() - 1);
+        if (menu != null) menu.accept(this);
     }
 
-    /** Имеет ли кнопка список вариантов. */
+    // есть ли у кнопки список вариантов
     boolean hasMenu() {
         return menu != null;
     }
 
-    /** Минимальная высота кнопки: в ряду все кнопки одинаковой высоты, а их рисунки — на одной линии. */
+    // минимальная высота: в ряду все кнопки одинаковые, а рисунки на одной линии
     void heightAtLeast(int height) {
-        minHeight = height;
+        setMinHeight(height);
     }
 
-    /** Высота рисунка с подписью — без запаса до minHeight. */
-    int contentHeight() {
-        return ICON_TOP + icon.getIconHeight() + CAPTION_TOP
-                + lines.size() * metrics.getHeight() + CAPTION_BOTTOM;
-    }
-
-    /** Подпись кнопки. */
+    // подпись кнопки
     String caption() {
-        return String.join(" ", lines);
+        return String.join(" ", caption.getText().split("\n"));
     }
 
-    private List<String> wrap(String caption) {
-        List<String> out = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (String word : caption.split("\\s+")) {
-            if (line.length() > 0 && metrics.stringWidth(line + " " + word) > CAPTION_WIDTH) {
-                out.add(line.toString());
-                line.setLength(0);
+    // строки подписи: слова переносятся пока строка не шире limit
+    static List<String> wrap(String text, Font font, double limit) {
+        List<String> lines = new ArrayList<>();
+        String line = "";
+        for (String word : text.split(" ")) {
+            if (!line.isEmpty() && width(line + " " + word, font) > limit) {
+                lines.add(line);
+                line = word;
+            } else {
+                line = line + (line.isEmpty() ? "" : " ") + word;
             }
-            line.append(line.length() > 0 ? " " : "").append(word);
         }
-        if (line.length() > 0) out.add(line.toString());
-        return out;
+        lines.add(line);
+        return lines;
+    }
+
+    // ширина строки этим шрифтом
+    static double width(String line, Font font) {
+        Text text = new Text(line);
+        text.setFont(font);
+        return text.getLayoutBounds().getWidth();
     }
 
     @Override
-    public Dimension getPreferredSize() {
-        int width = icon.getIconWidth();
-        for (String line : lines) width = Math.max(width, metrics.stringWidth(line));
-        return new Dimension(width + 2 * SIDE, Math.max(contentHeight(), minHeight));
-    }
-
-    @Override
-    protected void paintComponent(Graphics g0) {
-        Graphics2D g = (Graphics2D) g0;
-        int top = (getHeight() - contentHeight()) / 2; // кнопка выше рисунка — рисунок по центру
-        Color accent = Theme.accent();
-        int red = accent.getRed();
-        int green = accent.getGreen();
-        int blue = accent.getBlue();
-        if (hover || pressed) {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(red, green, blue, pressed ? 48 : Theme.dark() ? 38 : 28));
-            g.fill(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1.5f, getHeight() - 1.5f, 4, 4));
-        }
-        icon.paintIcon(this, g, (getWidth() - icon.getIconWidth()) / 2, top + ICON_TOP);
-        Color text = UIManager.getColor("Label.foreground");
-        g.setColor(text == null ? Color.BLACK : text);
-        g.setFont(font);
-        int y = top + ICON_TOP + icon.getIconHeight() + CAPTION_TOP + metrics.getAscent();
-        for (String line : lines) {
-            g.drawString(line, (getWidth() - metrics.stringWidth(line)) / 2, y);
-            y += metrics.getHeight();
-        }
-        if (menu != null) {
-            arrow.paintIcon(this, g, getWidth() - ARROW_AREA + 4, getHeight() - 9);
-        }
-        if (pressed) {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(red, green, blue, 90));
-            g.setStroke(new BasicStroke(1f));
-            g.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1.5f, getHeight() - 1.5f, 4, 4));
-        }
+    protected void layoutChildren() {
+        super.layoutChildren();
+        if (arrow != null) arrow.relocate(getWidth() - ARROW_AREA + 4, getHeight() - 9);
     }
 }

@@ -9,10 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Проверка нейросетевого теггера: маленькое обучение + предсказание.
- * Обучаем на крошечном наборе, проверяем только работоспособность конвейера.
- */
+// проверка нейросетевого теггера: маленькое обучение + предсказание.
+// Обучаем на крошечном наборе, проверяем только работоспособность конвейера
 class NnTaggerTest {
 
     @Test

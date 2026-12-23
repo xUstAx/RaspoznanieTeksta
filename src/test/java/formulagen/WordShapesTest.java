@@ -12,12 +12,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Запись для Word: в буфер обмена и в файл идёт MathML (единственное, что Word
- * собирает в родное уравнение), причём в тех видах, из которых получаются его
- * собственные объекты — скобка, функция, крупный оператор с телом, матрица и
- * пустые поля-заглушки.
- */
+// запись для Word: в буфер обмена и в файл идёт MathML (единственное, что Word
+// собирает в родное уравнение), причём в тех видах, из которых получаются его
+// собственные объекты — скобка, функция, крупный оператор с телом, матрица и
+// пустые поля-заглушки
 class WordShapesTest {
 
     private static String mathMl(String syntax) {
@@ -33,7 +31,7 @@ class WordShapesTest {
         assertFalse(html.contains("<m:oMath"), "внутреннюю разметку Word из HTML Word не понимает");
     }
 
-    /** HTML из порции буфера обмена — теми же байтами, какие уходят в систему. */
+    // HTML из порции буфера обмена — теми же байтами, какие уходят в систему
     private static String htmlOnClipboard(String fragment) throws Exception {
         assertEquals(byte[].class, WordBridge.HTML_FLAVOR.getRepresentationClass(),
                 "строку Java перед записью в «HTML Format» сериализует — перед документом оказались бы лишние байты");

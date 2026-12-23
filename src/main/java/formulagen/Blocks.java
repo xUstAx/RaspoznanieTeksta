@@ -3,40 +3,38 @@ package formulagen;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Перевод формулы в блоки и обратно — мост между AST и правой панелью.
- *
- * Оба хода без потерь: любая формула превращается в блоки, а блоки — в ту же
- * формулу. Листья формулы (числа, буквы, знаки) идут в текстовые поля, крупные
- * конструкции — в отдельные блоки. Интеграл, сумма и предел забирают остаток
- * строки в своё выражение — так же, как это делает русский разбор.
- */
+// перевод формулы в блоки и обратно, мост между деревом и правой панелью
+//
+// в обе стороны без потерь: из формулы получаются блоки, из блоков снова та же
+// формула. листья (числа, буквы, знаки) идут в текстовые поля, конструкции побольше
+// становятся отдельными блоками. интеграл, сумма и предел забирают остаток строки
+// себе в выражение, так же как русский разбор
 final class Blocks {
 
     private Blocks() {}
 
-    /** Пустой корневой слот — «вся формула». */
+    // пустой корневой слот — «вся формула»
     static Block.Slot empty() {
         Block.Slot root = new Block.Slot("формула");
         root.items.add(Block.text(""));
         return root;
     }
 
-    /** Формула → блоки. */
+    // формула → блоки
     static Block.Slot of(Ast.Row formula) {
         Block.Slot root = new Block.Slot("формула");
         fill(root, row(formula.items()));
         return root;
     }
 
-    /** Блоки → формула. */
+    // блоки → формула
     static Ast.Row formula(Block.Slot root) {
         return new Ast.Row(nodes(root));
     }
 
     // --- блоки → формула ---
 
-    /** AST-узлы содержимого слота: строки раскрываются, пустой текст пропускается. */
+    // AST-узлы содержимого слота: строки раскрываются, пустой текст пропускается
     private static List<Ast> nodes(Block.Slot slot) {
         List<Ast> out = new ArrayList<>();
         for (Block b : slot.items) {
@@ -65,7 +63,7 @@ final class Blocks {
         };
     }
 
-    /** Функция: имя, основание (индекс) и аргумент в скобках — sin(x), log_2(x). */
+    // функция: имя, основание (индекс) и аргумент в скобках — sin(x), log_2(x)
     private static Ast call(Block b) {
         String name = plain(b.slots.get(0));
         if (name.isEmpty()) return new Ast.Group('(', arg(b, 2), ')');
@@ -79,14 +77,14 @@ final class Blocks {
         return new Ast.Row(new ArrayList<>(List.of(head, new Ast.Group('(', arg(b, 2), ')'))));
     }
 
-    /** Текст простого поля (в нём не бывает блоков) без краевых пробелов. */
+    // текст простого поля (в нём не бывает блоков) без краевых пробелов
     private static String plain(Block.Slot slot) {
         StringBuilder sb = new StringBuilder();
         for (Block item : slot.items) sb.append(item.text).append(' ');
         return sb.toString().trim();
     }
 
-    /** Матрица: клетки по строкам; запятая и точка с запятой, набранные в клетке, ничего не значат. */
+    // матрица: клетки по строкам; запятая и точка с запятой, набранные в клетке, ничего не значат
     private static Ast matrix(Block b) {
         List<List<Ast>> rows = new ArrayList<>();
         for (int r = 0; r < b.rows; r++) {
@@ -101,26 +99,22 @@ final class Blocks {
         return Ast.matrix(rows, b.open, b.close);
     }
 
-    /** Содержимое слота: пустое — пустая строка, один элемент — сам элемент, иначе строка. */
+    // содержимое слота: пустое — пустая строка, один элемент — сам элемент, иначе строка
     private static Ast arg(Block b, int index) {
         List<Ast> nodes = nodes(b.slots.get(index));
-        if (nodes.size() == 1) return nodes.get(0);
-        return new Ast.Row(nodes);
+        return nodes.size() == 1 ? nodes.get(0) : new Ast.Row(nodes);
     }
 
-    /**
-     * Основание степени: из нескольких элементов — в скобках, иначе показатель
-     * относится к последнему; пустое — пустые скобки, как в записи ()_{i}
-     * (Word показывает на их месте поле-заглушку).
-     */
+    // основание степени: из нескольких элементов — в скобках, иначе показатель
+    // относится к последнему; пустое — пустые скобки, как в записи ()_{i}
+    // (Word показывает на их месте поле-заглушку)
     private static Ast base(Block b) {
         Ast base = arg(b, 0);
         if (Ast.isBlank(base)) return new Ast.Group('(', new Ast.Row(List.of()), ')');
-        if (base instanceof Ast.Row r && r.items().size() > 1) return new Ast.Group('(', base, ')');
-        return base;
+        return base instanceof Ast.Row r && r.items().size() > 1 ? new Ast.Group('(', base, ')') : base;
     }
 
-    /** Интеграл, сумма, произведение: знак с пределами, затем выражение. */
+    // интеграл, сумма, произведение: знак с пределами, затем выражение
     private static Ast bigOp(Block b) {
         boolean integral = b.kind == Block.Kind.INTEGRAL;
         boolean filledVar = !integral && filled(arg(b, 0));
@@ -135,10 +129,8 @@ final class Blocks {
         return concat(head, arg(b, b.slots.size() - 1));
     }
 
-    /**
-     * Условие снизу: «переменная → значение» у предела; у максимума, минимума,
-     * супремума и инфимума условие может быть и без стрелки. Затем выражение.
-     */
+    // условие снизу: «переменная → значение» у предела; у максимума, минимума,
+    // супремума и инфимума условие может быть и без стрелки. затем выражение
     private static Ast lim(Block b) {
         Ast variable = arg(b, 1);
         Ast value = arg(b, 2);
@@ -153,6 +145,7 @@ final class Blocks {
         return concat(new Ast.BigOp(b.variant.isEmpty() ? "lim" : b.variant, cond, null, true), arg(b, 0));
     }
 
+    // слот с содержимым (пустая строка — это пустой слот)
     private static boolean filled(Ast node) {
         return !(node instanceof Ast.Row r && r.items().isEmpty());
     }
@@ -167,10 +160,9 @@ final class Blocks {
 
     // --- формула → блоки ---
 
-    /** Последовательность блоков по элементам строки: листья накапливаются в текст, конструкции — отдельные блоки. */
+    // последовательность блоков по элементам строки: листья накапливаются в текст, конструкции — отдельные блоки
     private static List<Block> row(List<Ast> items) {
-        List<Ast> flat = new ArrayList<>();
-        flatten(items, flat);
+        List<Ast> flat = Ast.flatten(items);
         List<Block> out = new ArrayList<>();
         List<Ast> leaves = new ArrayList<>();
         for (int k = 0; k < flat.size(); k++) {
@@ -195,12 +187,12 @@ final class Blocks {
         return Block.normalized(out);
     }
 
-    /** Пустое основание: пустые скобки в записи — ()_{i}, ()^{2}. */
+    // пустое основание: пустые скобки в записи — ()_{i}, ()^{2}
     private static boolean blankBase(Ast base) {
         return base instanceof Ast.Group g && g.open() == '(' && Ast.isBlank(g.inner());
     }
 
-    /** Имя функции с непустым индексом-основанием (log₂) и сразу за ним аргумент в круглых скобках — один блок функции. */
+    // имя функции с непустым индексом-основанием (log₂) и сразу за ним аргумент в круглых скобках — один блок функции
     private static boolean isCall(Ast head, Ast next) {
         if (!(next instanceof Ast.Group g) || g.open() != '(') return false;
         if (head instanceof Ast.Func) return true;
@@ -208,9 +200,9 @@ final class Blocks {
                 && s.sup() == null && !Ast.isBlank(s.sub()) && leavesOnly(s.sub());
     }
 
-    /** Только листья (буквы, цифры, знаки): такое основание помещается в текстовое поле. */
+    // только листья (буквы, цифры, знаки): такое основание помещается в текстовое поле
     private static boolean leavesOnly(Ast node) {
-        return RuGen.items(node).stream().allMatch(SynGen::isLeaf);
+        return Ast.items(node).stream().allMatch(SynGen::isLeaf);
     }
 
     private static Block callBlock(Ast head, Ast.Group args) {
@@ -218,7 +210,7 @@ final class Blocks {
         String base = "";
         if (head instanceof Ast.Script s) {
             name = ((Ast.Func) s.base()).name();
-            base = SynGen.row(RuGen.items(s.sub()));
+            base = SynGen.row(Ast.items(s.sub()));
         } else {
             name = ((Ast.Func) head).name();
         }
@@ -227,16 +219,16 @@ final class Blocks {
         return b;
     }
 
-    /** Содержимое слота по AST-узлу: строка элементов или один узел. */
+    // содержимое слота по AST-узлу: строка элементов или один узел
     private static List<Block> slotOf(Ast node) {
-        List<Ast> items = RuGen.items(node);
+        List<Ast> items = Ast.items(node);
         if (items.size() == 1 && SynGen.isLeaf(items.get(0))) {
             return List.of(Block.text(SynGen.leaf(items.get(0))));
         }
         return row(items);
     }
 
-    /** Заполняет слот блоками вместо стартового пустого поля. */
+    // заполняет слот блоками вместо стартового пустого поля
     private static void fill(Block.Slot slot, List<Block> items) {
         slot.items.clear();
         slot.items.addAll(items);
@@ -247,89 +239,77 @@ final class Blocks {
         leaves.clear();
     }
 
-    private static void flatten(List<Ast> items, List<Ast> out) {
-        for (Ast item : items) {
-            if (item instanceof Ast.Row r) flatten(r.items(), out);
-            else out.add(item);
-        }
-    }
-
+    // блок конструкции по её узлу
     private static Block nodeBlock(Ast item) {
-        if (item instanceof Ast.Frac f) {
-            Block b = Block.construct(Block.Kind.FRAC, "");
-            fill(b.slots.get(0), slotOf(f.num()));
-            fill(b.slots.get(1), slotOf(f.den()));
-            return b;
-        }
-        if (item instanceof Ast.Sqrt s) {
-            Block b = Block.construct(Block.Kind.SQRT, "");
-            fill(b.slots.get(0), slotOf(s.arg()));
-            return b;
-        }
-        if (item instanceof Ast.Root r) {
-            Block b = Block.construct(Block.Kind.ROOT, "");
-            fill(b.slots.get(0), slotOf(r.index()));
-            fill(b.slots.get(1), slotOf(r.arg()));
-            return b;
-        }
-        if (item instanceof Ast.Script s && !(s.base() instanceof Ast.BigOp)) {
-            boolean sup = s.sup() != null;
-            boolean sub = s.sub() != null;
-            Block.Kind kind = sup ? (sub ? Block.Kind.POWER_INDEX : Block.Kind.POWER) : Block.Kind.INDEX;
-            Block b = Block.construct(kind, "");
-            // пустое основание в записи — пустые скобки ()_{i}: в блоке это пустое поле
-            fill(b.slots.get(0), blankBase(s.base()) ? List.of(Block.text("")) : slotOf(s.base()));
-            if (kind == Block.Kind.POWER_INDEX) {
-                fill(b.slots.get(1), slotOf(s.sup()));
-                fill(b.slots.get(2), slotOf(s.sub()));
-            } else {
-                fill(b.slots.get(1), slotOf(sup ? s.sup() : s.sub()));
+        return switch (item) {
+            case Ast.Frac f -> {
+                Block b = Block.construct(Block.Kind.FRAC, "");
+                fill(b.slots.get(0), slotOf(f.num()));
+                fill(b.slots.get(1), slotOf(f.den()));
+                yield b;
             }
-            return b;
-        }
-        if (item instanceof Ast.Group g) {
-            Block b = Block.construct(Block.Kind.BRACKETS, "" + g.open() + g.close());
-            fill(b.slots.get(0), slotOf(g.inner()));
-            return b;
-        }
-        if (item instanceof Ast.Accent a) {
-            Block b = Block.construct(Block.Kind.ACCENT, a.kind());
-            Ast arg = a.arg();
-            // круглые скобки под акцентом ничего не значат: черта идёт над их содержимым
-            if (arg instanceof Ast.Group g && g.open() == '(') arg = g.inner();
-            fill(b.slots.get(0), slotOf(arg));
-            return b;
-        }
-        if (item instanceof Ast.Matrix m) {
-            if (m.rows().isEmpty() || m.rows().get(0).isEmpty()) return Block.text("");
-            Block b = Block.matrix(m.rows().size(), m.rows().get(0).size(), Ast.matrixName(m.open(), m.close()));
-            int index = 0;
-            for (List<Ast> row : m.rows()) {
-                for (Ast cell : row) fill(b.slots.get(index++), slotOf(cell));
+            case Ast.Sqrt s -> {
+                Block b = Block.construct(Block.Kind.SQRT, "");
+                fill(b.slots.get(0), slotOf(s.arg()));
+                yield b;
             }
-            return b;
-        }
-        throw new IllegalStateException("Неизвестный узел AST: " + item.getClass());
+            case Ast.Root r -> {
+                Block b = Block.construct(Block.Kind.ROOT, "");
+                fill(b.slots.get(0), slotOf(r.index()));
+                fill(b.slots.get(1), slotOf(r.arg()));
+                yield b;
+            }
+            case Ast.Script s when !(s.base() instanceof Ast.BigOp) -> {
+                boolean sup = s.sup() != null;
+                boolean sub = s.sub() != null;
+                Block.Kind kind = sup ? (sub ? Block.Kind.POWER_INDEX : Block.Kind.POWER) : Block.Kind.INDEX;
+                Block b = Block.construct(kind, "");
+                // пустое основание в записи — пустые скобки ()_{i}: в блоке это пустое поле
+                fill(b.slots.get(0), blankBase(s.base()) ? List.of(Block.text("")) : slotOf(s.base()));
+                if (kind == Block.Kind.POWER_INDEX) {
+                    fill(b.slots.get(1), slotOf(s.sup()));
+                    fill(b.slots.get(2), slotOf(s.sub()));
+                } else {
+                    fill(b.slots.get(1), slotOf(sup ? s.sup() : s.sub()));
+                }
+                yield b;
+            }
+            case Ast.Group g -> {
+                Block b = Block.construct(Block.Kind.BRACKETS, "" + g.open() + g.close());
+                fill(b.slots.get(0), slotOf(g.inner()));
+                yield b;
+            }
+            case Ast.Accent a -> {
+                Block b = Block.construct(Block.Kind.ACCENT, a.kind());
+                Ast arg = a.arg();
+                // круглые скобки под акцентом ничего не значат: черта идёт над их содержимым
+                if (arg instanceof Ast.Group g && g.open() == '(') arg = g.inner();
+                fill(b.slots.get(0), slotOf(arg));
+                yield b;
+            }
+            case Ast.Matrix m -> {
+                if (m.rows().isEmpty() || m.rows().get(0).isEmpty()) yield Block.text("");
+                Block b = Block.matrix(m.rows().size(), m.rows().get(0).size(), Ast.matrixName(m.open(), m.close()));
+                int index = 0;
+                for (List<Ast> row : m.rows()) {
+                    for (Ast cell : row) fill(b.slots.get(index++), slotOf(cell));
+                }
+                yield b;
+            }
+            default -> throw new IllegalStateException("Неизвестный узел AST: " + item.getClass());
+        };
     }
 
-    /** Большой оператор со своими пределами; rest — элементы строки после него (его выражение). */
+    // большой оператор со своими пределами; rest — элементы строки после него (его выражение)
     private static Block bigBlock(Ast item, List<Ast> rest) {
-        Ast.BigOp big;
-        Ast lower;
-        Ast upper;
-        if (item instanceof Ast.Script s) {
-            big = (Ast.BigOp) s.base();
-            lower = s.sub();
-            upper = s.sup();
-        } else {
-            big = (Ast.BigOp) item;
-            lower = big.sub();
-            upper = big.sup();
-        }
+        Ast.Limits limits = Ast.limitsOf(item);
+        Ast.BigOp big = limits.sign();
+        Ast lower = limits.lower();
+        Ast upper = limits.upper();
         if (big.under()) { // предел, максимум, минимум: условие «икс → ноль» либо произвольная запись
             Block b = Block.construct(Block.Kind.LIM, "lim".equals(big.unicode()) ? "" : big.unicode());
             fill(b.slots.get(0), row(rest));
-            List<Ast> cond = RuGen.items(lower);
+            List<Ast> cond = Ast.items(lower);
             int arrow = -1;
             for (int i = 0; i < cond.size(); i++) {
                 if (cond.get(i) instanceof Ast.Oper op && "\u2192".equals(op.unicode())) arrow = i;
@@ -350,7 +330,7 @@ final class Blocks {
         Block b = Block.construct(kind, big.unicode());
         int first = kind == Block.Kind.INTEGRAL ? 0 : 1;
         if (lower != null) {
-            List<Ast> low = RuGen.items(lower);
+            List<Ast> low = Ast.items(lower);
             // нижний предел суммы «по эн от один»: n = 1
             if (first == 1 && low.size() == 3 && low.get(0) instanceof Ast.Ident
                     && low.get(1) instanceof Ast.Oper op && "=".equals(op.unicode())) {
