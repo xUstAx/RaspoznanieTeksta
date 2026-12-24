@@ -139,3 +139,24 @@ formula-137.html	1	1	wdOMathFunctionDelim	𝑥𝑦𝑧𝑤
 formula-138.html	1	1	wdOMathFunctionScrSub	𝑖
 formula-139.html	1	1	wdOMathFunctionScrSup	2
 formula-140.html	1	1	wdOMathFunctionScrSubSup	𝑖2
+formula-141.html	1	1	wdOMathFunctionText	𝑛!
+formula-142.html	1	1	wdOMathFunctionDelim+wdOMathFunctionText	𝑥+1!
+formula-143.html	1	1	wdOMathFunctionFrac	𝑛!𝑘!
+formula-144.html	1	1	wdOMathFunctionScrSup+wdOMathFunctionText	𝑥2!
+formula-145.html	1	1	wdOMathFunctionText	𝑎≠𝑏!
+formula-146.html	1	1	wdOMathFunctionText	5!
+formula-147.html	1	1	wdOMathFunctionScrSup+wdOMathFunctionDelim	𝑓′𝑥
+formula-148.html	1	1	wdOMathFunctionScrSup+wdOMathFunctionDelim	𝑓′′𝑥
+formula-149.html	1	1	wdOMathFunctionScrSup	𝑥′
+formula-150.html	1	1	wdOMathFunctionScrSubSup	𝑥1′
+formula-151.html	1	1	wdOMathFunctionText+wdOMathFunctionScrSup	𝑓𝑥′
+formula-152.html	1	1	wdOMathFunctionFunc+wdOMathFunctionText+wdOMathFunctionScrSup	sin′𝑥+𝑦′′′
+formula-153.html	1	1	wdOMathFunctionScrSup	𝑥2′
+formula-154.html	1	1	wdOMathFunctionScrSup	𝑥2′
+formula-155.html	1	1	wdOMathFunctionDelim	𝑥+𝑦=3𝑥−𝑦=1
+formula-156.html	1	1	wdOMathFunctionDelim	𝑥=1𝑦=2
+formula-157.html	1	1	wdOMathFunctionDelim	𝑎𝑏=1𝑥=2
+formula-158.html	1	1	wdOMathFunctionText+wdOMathFunctionDelim+wdOMathFunctionText	𝐴𝑥𝑦+1
+formula-159.html	1	1	wdOMathFunctionFrac	𝑥𝑦2
+formula-160.html	1	1	wdOMathFunctionDelim	
+formula-161.html	1	1	wdOMathFunctionDelim	

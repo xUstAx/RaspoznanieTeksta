@@ -59,7 +59,8 @@ final class Blocks {
             case BRACKETS -> new Ast.Group(b.open, arg(b, 0), b.close);
             case ACCENT -> new Ast.Accent(b.variant, arg(b, 0));
             case FUNCTION -> call(b);
-            case MATRIX -> matrix(b);
+            case MATRIX, CASES -> matrix(b);
+            case DERIV -> new Ast.Script(base(b), null, Ast.primeMarks(Integer.parseInt(b.variant)));
         };
     }
 
@@ -257,6 +258,16 @@ final class Blocks {
                 Block b = Block.construct(Block.Kind.ROOT, "");
                 fill(b.slots.get(0), slotOf(r.index()));
                 fill(b.slots.get(1), slotOf(r.arg()));
+                yield b;
+            }
+            // производная штрихом — свой блок, а не «Степень» с штрихом в показателе
+            case Ast.Script s when s.sub() == null && Ast.primes(s.sup()) > 0 -> {
+                Ast base = s.base();
+                // скобки вокруг одного выражения под штрихом ничего не значат: (x²)′ это x²′
+                List<Ast> inner = base instanceof Ast.Group g && g.open() == '(' ? Ast.items(g.inner()) : List.of();
+                if (inner.size() == 1 && !SynGen.isLeaf(inner.get(0))) base = inner.get(0);
+                Block b = Block.construct(Block.Kind.DERIV, String.valueOf(Ast.primes(s.sup())));
+                fill(b.slots.get(0), blankBase(base) ? List.of(Block.text("")) : slotOf(base));
                 yield b;
             }
             case Ast.Script s when !(s.base() instanceof Ast.BigOp) -> {

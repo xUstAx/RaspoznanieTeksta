@@ -700,7 +700,10 @@ public class BlockPanel extends ScrollPane {
             case FUNCTION -> row(slot(b.slots.get(0), "Имя функции: sin, cos, exp, ln, log", 0, false),
                     column(strut(px(9)), slot(b.slots.get(1), "Основание логарифма — цифра или буква", 0, false)),
                     sign("("), slot(b.slots.get(2)), sign(")"));
-            case MATRIX -> matrixView(b);
+            // производная: выражение и штрихи над линией — как показатель степени
+            case DERIV -> row(slot(b.slots.get(0), FIELD_TIP, 0, false),
+                    column(mark("\u2032".repeat(Integer.parseInt(b.variant))), strut(px(10))));
+            case MATRIX, CASES -> matrixView(b);
             default -> throw new IllegalStateException("У текстового блока нет рамки: " + b.kind);
         };
     }
@@ -736,7 +739,8 @@ public class BlockPanel extends ScrollPane {
                 row(slot(b.slots.get(1)), mark("\u2192"), slot(b.slots.get(2)))), slot(b.slots.get(0)));
     }
 
-    // матрица: клетки по строкам и столбцам между скобками; в любую клетку можно вписать буквы или перетащить блок
+    // матрица: клетки по строкам и столбцам между скобками; в любую клетку можно вписать буквы или перетащить блок.
+    // у системы и совокупности скобка только слева (close == 0), строки прижаты к ней
     private Node matrixView(Block b) {
         GridPane grid = new GridPane();
         grid.setHgap(6);
@@ -744,9 +748,10 @@ public class BlockPanel extends ScrollPane {
         for (int i = 0; i < b.slots.size(); i++) {
             Node cell = slot(b.slots.get(i), "Клетка матрицы", CELL_WIDTH, false);
             grid.add(cell, i % b.cols, i / b.cols);
-            GridPane.setHalignment(cell, HPos.CENTER);
+            GridPane.setHalignment(cell, b.close == 0 ? HPos.LEFT : HPos.CENTER);
             GridPane.setValignment(cell, VPos.CENTER);
         }
+        if (b.close == 0) return row(sign(String.valueOf(b.open)), grid);
         return row(sign(String.valueOf(b.open)), grid, sign(String.valueOf(b.close)));
     }
 

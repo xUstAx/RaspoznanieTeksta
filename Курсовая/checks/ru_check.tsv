@@ -1,8 +1,6 @@
 ru	ограничение	икс в степени минус два	ОШИБКА: После «в степени» ожидается число, переменная или (…)	пропущены: []
 ru	ограничение	интеграл от минус бесконечности до нуля от икс	int - infty 0x   |   \int\nolimits - \infty 0 x	пропущены: []
-ru	ограничение	икс факториал	x   |   x	пропущены: [факториал]
 ru	ограничение	тангенс от пи делить на четыре равно один	frac{tan(pi)}{4 = 1}   |   \frac{\tan \left(\pi\right)}{4 = 1}	пропущены: []
-ru	ограничение	икс со штрихом плюс игрек	acute{x} + y   |   \acute{x} + y	пропущены: [со]
 ru	пример	дробь числитель минус бэ ± корень из бэ в квадрате минус 4ac знаменатель 2a	frac{-b pm sqrt{b^{2} - 4a c}}{2a}   |   \frac{- b \pm \sqrt{b^{2} - 4 a c}}{2 a}	пропущены: []
 ru	пример	интеграл от нуля до единицы от дробь числитель икс знаменатель корень из икс плюс один	int_{0}^{1} frac{x}{sqrt{x + 1}}   |   \int\nolimits_{0}^{1} \frac{x}{\sqrt{x + 1}}	пропущены: []
 ru	пример	сумма по ка от одного до эн от ка в квадрате равно дробь числитель эн умножить на (эн плюс один) умножить на (два эн плюс один) знаменатель шесть	sum_{k = 1}^{n} k^{2} = frac{n * (n + 1) * (2n + 1)}{6}   |   \sum\nolimits_{k = 1}^{n} k^{2} = \frac{n \cdot \left(n + 1\right) \cdot \left(2 n + 1\right)}{6}	пропущены: []
@@ -13,6 +11,13 @@ ru	пример	икс с индексом один плюс икс с инде�
 ru	пример	икс с вектором плюс игрек с вектором равно норма (икс плюс игрек)	vec{x} + vec{y} = norm{x + y}   |   \vec{x} + \vec{y} = \left\|x + y\right\|	пропущены: []
 ru	пример	пол от икс плюс потолок от игрек плюс норма вэ с вектором	floor{x + ceil{y + norm{vec{v}}}}   |   \left\lfloor x + \left\lceil y + \left\|\vec{v}\right\|\right\rceil\right\rfloor	пропущены: []
 ru	пример	минимум из икс в квадрате плюс один при икс больше нуля	min_{x > 0} x^{2} + 1   |   \min_{x > 0} x^{2} + 1	пропущены: []
+ru	пример	эн факториал	n!   |   n !	пропущены: []
+ru	пример	дробь числитель эн факториал знаменатель ка факториал умножить на (эн минус ка) факториал	frac{n!}{k! * (n - k)!}   |   \frac{n !}{k ! \cdot \left(n - k\right) !}	пропущены: []
+ru	пример	икс штрих плюс игрек двойной штрих	x^{prime} + y^{prime prime}   |   x^{\prime} + y^{\prime\prime}	пропущены: []
+ru	пример	производная от (икс плюс игрек) плюс эн факториал	(x + y)^{prime} + n!   |   \left(x + y\right)^{\prime} + n !	пропущены: []
+ru	пример	система уравнений (икс плюс игрек равно три; икс минус игрек равно один)	cases{x + y = 3; x - y = 1}   |   \left\lbrace \begin{array}{l}x + y = 3 \\ x - y = 1\end{array} \right.	пропущены: []
+ru	пример	совокупность (икс равно один; игрек равно два)	bcases{x = 1; y = 2}   |   \left[ \begin{array}{l}x = 1 \\ y = 2\end{array} \right.	пропущены: []
+ru	пример	икс с ударением плюс игрек	acute{x} + y   |   \acute{x} + y	пропущены: []
 syntax	-	frac{-b pm sqrt{b^2 - 4ac}}{2a}	\frac{- b \pm \sqrt{b^{2} - 4 a c}}{2 a}   |   линейная: (−b±sqrt(b^{2}−4ac))/(2a)
 syntax	-	int_0^{infty} e^{-x^2} dx = sqrt{pi}/2	\int\nolimits_{0}^{\infty} e^{- x^{2}} d x = \frac{\sqrt{\pi}}{2}   |   линейная: ∫_{0}^{∞}e^{−x^{2}}dx=(sqrt(π))/(2)
 syntax	-	sum_{k=1}^{n} k = frac{n(n+1)}{2}	\sum\nolimits_{k = 1}^{n} k = \frac{n \left(n + 1\right)}{2}   |   линейная: ∑_{k=1}^{n}k=(n(n+1))/(2)
@@ -21,5 +26,8 @@ syntax	-	A pmatrix{a, b; c, d} = norm{x} + floor{frac{1}{2}} + dot{x}	A \begin{p
 syntax	-	oint_{partial D} x y^2 dy - x^2 y dx = iint_{D} (x^2 + y^2) dx dy	\oint\nolimits_{\partial D} x y^{2} d y - x^{2} y d x = \iint\nolimits_{D} \left(x^{2} + y^{2}\right) d x d y   |   линейная: ∮_{∂D}xy^{2}dy−x^{2}ydx=∬_{D}(x^{2}+y^{2})dxdy
 syntax	-	f(x) = frac{1}{sigma sqrt{2 pi}} e^{-frac{(x - mu)^2}{2 sigma^2}}	f \left(x\right) = \frac{1}{\sigma \sqrt{2 \pi}} e^{- \frac{\left(x - \mu\right)^{2}}{2 \sigma^{2}}}   |   линейная: f(x)=(1)/(σsqrt(2π))e^{−((x−μ)^{2})/(2σ^{2})}
 syntax	-	log_2(x) + max_{x in [a, b]} f(x)	\log_{2} \left(x\right) + \max_{x \in \left[a , b\right]} f \left(x\right)   |   линейная: log_{2}(x)+max_{x∈[a,b]}f(x)
-syntax	-	5!	ОШИБКА: Одиночный «!» не поддерживается (для «не равно» пишите !=), позиция 1
+syntax	-	5! + frac{n!}{k!(n - k)!}	5 ! + \frac{n !}{k ! \left(n - k\right) !}   |   линейная: 5!+(n!)/(k!(n−k)!)
+syntax	-	f'(x) + f''(x) + x^2'	f^{\prime} \left(x\right) + f^{\prime\prime} \left(x\right) + {x^{2}}^{\prime}   |   линейная: f^{′}(x)+f^{′′}(x)+x^{2}^{′}
+syntax	-	cases{x + y = 3; x - y = 1}	\left\lbrace \begin{array}{l}x + y = 3 \\ x - y = 1\end{array} \right.   |   линейная: {x+y=3; x−y=1
+syntax	-	bcases{frac{a}{b} = 1; sqrt{x} = 2}	\left[ \begin{array}{l}\frac{a}{b} = 1 \\ \sqrt{x} = 2\end{array} \right.   |   линейная: [(a)/(b)=1; sqrt(x)=2
 syntax	-	x^{} + frac{}{}	x^{\,} + \frac{\,}{\,}   |   линейная: x^{}+()/()

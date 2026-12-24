@@ -16,6 +16,8 @@ import java.util.List;
 //        | frac{row}{row} | sqrt{row} | root{row}{row} | abs{row}
 //        | norm/floor/ceil{row} | bar/vec/hat/tilde/dot/ddot/dddot/acute/grave/check/breve{row}
 //        | matrix/pmatrix/bmatrix/Bmatrix/vmatrix{клетки, …; …}
+//        | cases/bcases{строка; …}   (система уравнений и совокупность — одна скобка слева)
+// после элемента могут стоять штрихи производной: f', f'' — это верхний индекс из знаков ′
 final class Parser {
 
     private final List<Token> tokens;
@@ -71,7 +73,8 @@ final class Parser {
         Ast base = parseAtom();
         // индексы: ^ и _ в любом порядке, в том числе оба сразу
         Ast sub = null;
-        Ast sup = null;
+        // штрих производной: f', f''
+        Ast sup = primes();
         while (true) {
             Token t = peek();
             if (t == null) break;
@@ -94,6 +97,10 @@ final class Parser {
         } else {
             node = new Ast.Script(base, sub, sup);
         }
+        // штрихи после степени или индекса тоже относятся ко всему выражению: x^2' это (x²)′
+        Ast more = primes();
+        // с индексом штрих идёт в тот же узел: x_1' → x с индексом 1 и штрихом
+        if (more != null) node = sup == null ? new Ast.Script(base, sub, more) : new Ast.Script(node, null, more);
         // дробь через слэш: числитель — уже разобранное, знаменатель — следующий элемент
         Token t = peek();
         if (t != null && t.kind() == Kind.OPER && t.text().equals("/")) {
@@ -102,6 +109,16 @@ final class Parser {
             return new Ast.Frac(node, den);
         }
         return node;
+    }
+
+    // штрихи производной сразу после основания: один знак или строка из нескольких
+    private Ast primes() {
+        int count = 0;
+        while (peek() != null && peek().kind() == Kind.OPER && "\u2032".equals(peek().text())) {
+            pos++;
+            count++;
+        }
+        return count == 0 ? null : Ast.primeMarks(count);
     }
 
     // аргумент индекса: {последовательность} или один простой элемент
@@ -138,6 +155,9 @@ final class Parser {
             case NAME -> {
                 pos++;
                 Ast node = nameToNode(t);
+                // производная функции: штрих относится к имени, а не к вызову — f'(x) это (f′)(x)
+                Ast sup = primes();
+                if (sup != null) node = new Ast.Script(node, null, sup);
                 // вызов функции: sin(x) — скобки приклеиваются к имени
                 if (node instanceof Ast.Func && peek() != null
                         && peek().kind() == Kind.LPAREN) {
@@ -206,7 +226,7 @@ final class Parser {
                 // lim сам разберёт нижний индекс в parseItem
                 return new Ast.BigOp("lim", null, null, true);
             }
-            case "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix" -> {
+            case "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "cases", "bcases" -> {
                 return matrix(name);
             }
             default -> {
@@ -239,7 +259,8 @@ final class Parser {
     }
 
     // матрица: pmatrix{a, b; c, d} — запятая разделяет клетки строки,
-    // точка с запятой — строки; имя задаёт скобки
+    // точка с запятой — строки; имя задаёт скобки. cases{a = b; c = d} — система
+    // уравнений (одна фигурная скобка слева), bcases — совокупность (квадратная)
     private Ast.Matrix matrix(String name) {
         char open;
         char close;
@@ -248,6 +269,8 @@ final class Parser {
             case "bmatrix" -> { open = '['; close = ']'; }
             case "Bmatrix" -> { open = '{'; close = '}'; }
             case "vmatrix" -> { open = '|'; close = '|'; }
+            case "cases" -> { open = '{'; close = 0; }
+            case "bcases" -> { open = '['; close = 0; }
             default -> { open = 0; close = 0; }
         }
         Token t = peek();

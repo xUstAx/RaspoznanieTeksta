@@ -161,4 +161,65 @@ class NewBlocksTest {
             panel.setScale(1);
         });
     }
+
+    @Test
+    void производная_из_ленты_это_свой_блок() {
+        Fx.run(() -> {
+            BlockPanel panel = new BlockPanel();
+            panel.insert(Block.template("Производная (штрих)"));
+            Block deriv = construct(panel);
+            assertEquals(Block.Kind.DERIV, deriv.kind);
+            assertEquals("Производная", deriv.title());
+            assertEquals("()^{prime}", SynGen.toSyntax(panel.formula())); // пустое основание — пустые скобки
+            deriv.slots.get(0).items.get(0).text = "f(x)";
+            assertEquals("(f (x))^{prime}", SynGen.toSyntax(panel.formula())); // несколько элементов — в скобках
+            BlockPanel shown = onScreen(SynGen.toSyntax(panel.formula()));
+            // скобки в поле после перестройки стали настоящим блоком скобок внутри производной
+            assertEquals(List.of("", "f", "x", "", ""), textsOf(shown.frame(construct(shown))));
+
+            panel.showFormula(Parser.parse("sin''(x) + x^2'"));
+            List<Block.Kind> kinds = panel.root().items.stream()
+                    .filter(b -> b.kind != Block.Kind.TEXT).map(b -> b.kind).toList();
+            assertEquals(List.of(Block.Kind.DERIV, Block.Kind.BRACKETS, Block.Kind.DERIV), kinds);
+            assertEquals("Вторая производная", panel.root().items.get(1).title());
+            assertEquals("sin^{prime prime} (x) + (x^{2})^{prime}", SynGen.toSyntax(panel.formula()));
+        });
+    }
+
+    @Test
+    void система_уравнений_и_совокупность_из_ленты() {
+        Fx.run(() -> {
+            BlockPanel panel = new BlockPanel();
+            panel.insert(Block.template("Система уравнений"));
+            Block system = construct(panel);
+            assertEquals(Block.Kind.CASES, system.kind);
+            assertEquals("Система 2×1", system.title());
+            assertEquals(2, system.slots.size(), "у системы из двух уравнений две строки");
+            assertEquals(List.of("", ""), textsOf(panel.frame(system)));
+            assertEquals("cases{; }", SynGen.toSyntax(panel.formula()));
+
+            system.slots.get(0).items.get(0).text = "x + y = 3";
+            system.slots.get(1).items.get(0).text = "x - y = 1";
+            String syntax = SynGen.toSyntax(panel.formula());
+            assertEquals("cases{x + y = 3; x - y = 1}", syntax);
+            panel.showFormula(Parser.parse(syntax)); // перестройка по тексту
+            Block again = construct(panel);
+            assertEquals(Block.Kind.CASES, again.kind);
+            assertEquals(syntax, SynGen.toSyntax(panel.formula()));
+            assertEquals(List.of("x + y = 3", "x - y = 1"), textsOf(panel.frame(again)));
+
+            panel = new BlockPanel();
+            panel.insert(Block.template("Совокупность"));
+            Block union = construct(panel);
+            assertEquals(Block.Kind.CASES, union.kind);
+            assertEquals("Совокупность 2×1", union.title());
+            assertEquals("bcases{; }", SynGen.toSyntax(panel.formula()));
+
+            panel = new BlockPanel();
+            panel.insert(Block.template("Система из трёх уравнений"));
+            Block three = construct(panel);
+            assertEquals(3, three.slots.size(), "три строки");
+            assertEquals(Block.Kind.CASES, three.kind);
+        });
+    }
 }

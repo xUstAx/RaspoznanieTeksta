@@ -44,10 +44,10 @@
     -fx-text-fill: -muted;
 }
 .button.small {
-    -fx-padding: 1px 6px;
+    -fx-padding: 1px 0;
     -fx-min-width: 20px;
     -fx-pref-width: 20px;
-    -fx-pref-height: 20px;
+    -fx-min-height: 20px;
 }
 .button.square {
     -fx-padding: 3px;
@@ -58,11 +58,11 @@
     -fx-max-width: 22px;
     -fx-max-height: 22px;
 }
+/* значок символа: ширину задаёт сам рисунок — имя функции шире, чем знак */
 .button.symbol {
     -fx-padding: 0;
-    -fx-min-width: 0;
-    -fx-pref-width: 26px;
-    -fx-pref-height: 26px;
+    -fx-min-width: 26px;
+    -fx-min-height: 26px;
     -fx-border-color: transparent;
 }
 .button.symbol:hover {
@@ -90,8 +90,7 @@
 }
 .text-area {
     -fx-background-insets: 0;
-    -fx-border-color: -border;
-    -fx-border-width: 1px;
+    -fx-border-width: 0;
     -fx-padding: 0;
 }
 .text-area .content {
@@ -231,6 +230,19 @@
 }
 .slider:hover .thumb {
     -fx-background-color: -slider-thumb-hover;
+}
+/* дорожка ползунка красится из кода (Main.paintTrack): слева от бегунка — акцент */
+
+/* --- окно справки: белый лист, текст от края с полями --- */
+
+.help {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: #111111;
+    -fx-padding: 14px 18px 14px 18px;
+}
+.help .content {
+    -fx-background-color: #ffffff;
+    -fx-padding: 0;
 }
 
 /* --- подсказки и панели с заголовком --- */

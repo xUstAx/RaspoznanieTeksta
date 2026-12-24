@@ -100,6 +100,8 @@ class ImageExportTest {
                     .map(n -> ((TileButton) n).caption()).toList();
             assertEquals(List.of("Вставить в Word", "Открыть в Word", "Копировать как текст",
                     "Сохранить PNG", "Копировать рисунок", "В Mathcad"), captions);
+            // рисунки (PNG и буфер) — отдельная группа, чтобы их не путали с кнопкой Mathcad
+            assertEquals(List.of("Word", "В рисунок", "Mathcad"), main.wordBarGroups());
             ImageExport.findMathcad(); // поиск Mathcad не падает, даже если его нет
         });
     }

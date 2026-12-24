@@ -120,7 +120,9 @@ final class Theme {
         color(css, "paper", paper());
         color(css, "note", note());
         color(css, "labelc", label());
-        color(css, "active", active());
+        // слот с курсором — цветом акцента, как рамка фокуса у поля: так пресеты с разным
+        // акцентом отличаются не только ползунком
+        color(css, "active", d.getColor("Component.focusColor"));
         color(css, "drop", drop());
         color(css, "dragline", dragLine());
         // подложка плитки при наведении и нажатии — полупрозрачный акцент (как в прежней ленте)
@@ -148,18 +150,16 @@ final class Theme {
 
     // --- свои цвета, которых у FlatLaf нет ---
 
-    // --- свои цвета, которых у FlatLaf нет ---
-
-    // палитра: фон области блоков, подписи слотов, приглушённый текст, подпись «Описание формулы», активный слот,
+    // палитра: фон области блоков, подписи слотов, приглушённый текст, подпись «Описание формулы»,
     // бумага предпросмотра, формула на ней, бледная формула (пока не разобралось), значки кнопок, лист в значках, черта перетаскивания
-    private record Palette(Color canvas, Color note, Color muted, Color label, Color active, Color paper,
+    private record Palette(Color canvas, Color note, Color muted, Color label, Color paper,
                             Color ink, Color staleInk, Color icon, Color sheet, Color dragLine) {}
 
     private static final Palette LIGHT = new Palette(new Color(251, 251, 251), new Color(120, 120, 120),
-            new Color(120, 120, 120), new Color(110, 110, 110), new Color(60, 120, 220), Color.WHITE,
+            new Color(120, 120, 120), new Color(110, 110, 110), Color.WHITE,
             Color.BLACK, new Color(190, 190, 190), new Color(55, 58, 62), Color.WHITE, new Color(70, 70, 70));
     private static final Palette DARK = new Palette(new Color(44, 46, 48), new Color(158, 162, 168),
-            new Color(150, 154, 160), new Color(190, 193, 198), new Color(120, 165, 250), new Color(54, 56, 58),
+            new Color(150, 154, 160), new Color(190, 193, 198), new Color(54, 56, 58),
             new Color(235, 235, 235), new Color(125, 125, 125), new Color(220, 222, 226), new Color(68, 72, 78),
             new Color(200, 200, 200));
 
@@ -171,7 +171,6 @@ final class Theme {
     static Color note() { return palette().note; }
     static Color muted() { return palette().muted; }
     static Color label() { return palette().label; }
-    static Color active() { return palette().active; }
     static Color paper() { return palette().paper; }
     static Color ink() { return palette().ink; }
     static Color staleInk() { return palette().staleInk; }
@@ -189,7 +188,7 @@ final class Theme {
         boolean d = dark();
         return switch (kind) {
             case FRAC, SQRT, ROOT -> pick(d, 44, 57, 76, 96, 132, 196, 236, 244, 255, 130, 170, 230);
-            case POWER, INDEX, POWER_INDEX -> pick(d, 42, 66, 50, 96, 152, 104, 236, 248, 236, 120, 185, 120);
+            case POWER, INDEX, POWER_INDEX, DERIV -> pick(d, 42, 66, 50, 96, 152, 104, 236, 248, 236, 120, 185, 120);
             case INTEGRAL, SUM, PROD, LIM -> pick(d, 72, 61, 42, 196, 150, 84, 255, 245, 228, 230, 175, 95);
             case FUNCTION -> pick(d, 76, 46, 52, 208, 112, 132, 255, 238, 242, 225, 120, 145);
             default -> pick(d, 58, 50, 74, 146, 116, 196, 245, 238, 255, 170, 140, 220);

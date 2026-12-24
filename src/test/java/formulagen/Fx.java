@@ -66,6 +66,18 @@ final class Fx {
         return scene;
     }
 
+    // панель всплывающего окна (у неё нет своей сцены): раскладывается по собственному размеру
+    static void fit(Parent panel) {
+        Scene scene = new Scene(panel);
+        scene.getStylesheets().add(Main.css());
+        panel.setStyle(Theme.style());
+        for (int pass = 0; pass < 4; pass++) {
+            panel.resize(panel.prefWidth(-1), panel.prefHeight(-1));
+            panel.applyCss();
+            force(panel);
+        }
+    }
+
     // полная раскладка сцены без экрана: стили и несколько принудительных проходов
     static void place(Scene scene) {
         Parent root = scene.getRoot();

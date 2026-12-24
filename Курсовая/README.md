@@ -97,7 +97,7 @@ java -Xmx3g -cp "build;%CP%" NnProbe Курсовая/nn_metrics      (≈7 ми
 java -Xmx3g -cp "build;%CP%" NnCurve Курсовая/nn_metrics      (≈2 мин) кривая первой эпохи
 java       -cp "build;%CP%" NnExamples Курсовая/nn_metrics    (секунды) примеры для таблицы
 java       -cp "build;%CP%" RuCheck Курсовая/checks           (секунды) русские описания
-java       -cp "build;%CP%" WordCheck <каталог>               (секунды) HTML-файлы 140 формул и list.tsv
+java       -cp "build;%CP%" WordCheck <каталог>               (секунды) HTML-файлы 161 формулы и list.tsv
 powershell -NoProfile -ExecutionPolicy Bypass -File Курсовая/checks/word_check.ps1 -Dir <каталог> -Out Курсовая/checks/word_check.tsv
 copy <каталог>\list.tsv Курсовая/checks\word_list.tsv
 javac -encoding UTF-8 -cp "target/classes;<содержимое target/cp.txt>" -d target/figbuild Курсовая/checks/FigWindow.java

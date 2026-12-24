@@ -98,7 +98,10 @@ public final class SynGen {
             case Ast.Group g -> group(g);
             case Ast.Matrix m -> Ast.matrixName(m.open(), m.close()) + "{" + Ast.grid(m, "; ", ", ", SynGen::text) + "}";
             case Ast.Script s -> {
-                String head = s.base() instanceof Ast.BigOp big ? bigOp(big) : node(s.base());
+                // степень степени: без скобок второй ^ остался бы без основания — (x^{2})^{prime}
+                boolean nested = s.base() instanceof Ast.Script;
+                String head = s.base() instanceof Ast.BigOp big ? bigOp(big)
+                        : nested ? "(" + node(s.base()) + ")" : node(s.base());
                 yield head + script(s.sub(), '_') + script(s.sup(), '^');
             }
             case Ast.BigOp b -> bigOp(b);
@@ -142,6 +145,8 @@ public final class SynGen {
 
     // пишутся ли элементы слитно (без пробела): «4ac», «x2», «-b», «sin(». before — элемент перед prev, если был
     private static boolean glued(Ast before, Ast prev, Ast item) {
+        // факториал пишется слитно с тем что перед ним: «n!», «(x + 1)!»
+        if (item instanceof Ast.Oper op && "!".equals(op.unicode())) return true;
         if (prev instanceof Ast.Func && item instanceof Ast.Group g && g.open() == '(') return true;
         if (!isLeaf(prev) || !isLeaf(item)) return false;
         if (prev instanceof Ast.Num && item instanceof Ast.Ident || prev instanceof Ast.Ident && item instanceof Ast.Num) return true;

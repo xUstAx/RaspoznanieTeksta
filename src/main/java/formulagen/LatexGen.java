@@ -32,7 +32,9 @@ public final class LatexGen {
             case Ast.Root r -> "\\sqrt[" + arg(r.index()) + "]{" + arg(r.arg()) + "}";
             case Ast.Group g -> group(g);
             case Ast.Matrix m -> matrix(m);
-            case Ast.Script s -> script(gen(s.base()), s.sub(), s.sup());
+            // степень степени: {x^{2}}^{3} — без скобок TeX видит два верхних индекса подряд
+            case Ast.Script s -> script(s.base() instanceof Ast.Script ? "{" + gen(s.base()) + "}" : gen(s.base()),
+                    s.sub(), s.sup());
             case Ast.BigOp b -> script(command(b), b.sub(), b.sup());
             case Ast.Accent a -> "\\" + a.kind() + "{"
                     // у пустого поля значок стоит над пустым местом прежней ширины — иначе его почти не видно
@@ -50,17 +52,21 @@ public final class LatexGen {
         return sb.toString();
     }
 
-    // знак с индексами или пределами: a_{i}^{2}
+    // знак с индексами или пределами: a_{i}^{2}. производная штрихом — f^{\\prime}
     private static String script(String head, Ast sub, Ast sup) {
         StringBuilder sb = new StringBuilder(head);
         if (sub != null) sb.append("_{").append(arg(sub)).append('}');
-        if (sup != null) sb.append("^{").append(arg(sup)).append('}');
+        int primes = Ast.primes(sup);
+        if (primes > 0) sb.append("^{").append("\\prime".repeat(primes)).append('}');
+        else if (sup != null) sb.append("^{").append(arg(sup)).append('}');
         return sb.toString();
     }
 
     // знак: минус — просто «-», у знаков с именем в таблице (cdot, le, infty…) это \имя, остальные как есть
     private static String op(Ast.Oper op) {
         if ("\u2212".equals(op.unicode())) return "-";
+        // штрих вне верхнего индекса всё равно поднимается: в TeX он бывает только индексом
+        if ("\u2032".equals(op.unicode())) return "^{\\prime}";
         String word = SynGen.SIGN_WORDS.get(op.unicode());
         return word == null ? op.unicode() : "\\" + word;
     }
@@ -80,8 +86,14 @@ public final class LatexGen {
 
     // матрица: \begin{pmatrix} a & b \\ c & d \end{pmatrix}
     private static String matrix(Ast.Matrix m) {
+        String body = Ast.grid(m, " \\\\ ", " & ", LatexGen::arg);
+        // система и совокупность: одна скобка слева на всю высоту, строки прижаты влево.
+        // \right. — пустой ограничитель, скобки справа нет
+        if (m.close() == 0 && m.open() != 0) {
+            return "\\left" + fence(m.open()) + " \\begin{array}{l}" + body + "\\end{array} \\right.";
+        }
         String env = Ast.matrixName(m.open(), m.close());
-        return "\\begin{" + env + "}" + Ast.grid(m, " \\\\ ", " & ", LatexGen::arg) + "\\end{" + env + "}";
+        return "\\begin{" + env + "}" + body + "\\end{" + env + "}";
     }
 
     // скобки: \left( … \right)

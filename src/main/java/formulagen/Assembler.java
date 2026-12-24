@@ -36,7 +36,7 @@ final class Assembler {
     private static final Map<String, String> ACCENTS = Map.ofEntries(
             Map.entry("черта", "bar"), Map.entry("вектор", "vec"), Map.entry("шляпка", "hat"),
             Map.entry("тильда", "tilde"), Map.entry("точка", "dot"), Map.entry("точки", "ddot"),
-            Map.entry("штрих", "acute"), Map.entry("гравис", "grave"), Map.entry("галочка", "check"),
+            Map.entry("ударение", "acute"), Map.entry("гравис", "grave"), Map.entry("галочка", "check"),
             Map.entry("бревис", "breve"));
 
     private final List<RuWords.Tagged> words;
@@ -168,6 +168,15 @@ final class Assembler {
                 if (is(t, "потолок")) return fenced(i, to, items, '\u2308'); // ⌈x⌉
                 if (is(t, "матрица")) return matrix(i, to, items, '(', ')');
                 if (is(t, "определитель")) return matrix(i, to, items, '|', '|');
+                // «система (…; …)» и «совокупность (…; …)»: одна скобка слева, строки через точку с запятой
+                if (is(t, "система")) return matrix(i, to, items, '{', (char) 0);
+                if (is(t, "совокупность")) return matrix(i, to, items, '[', (char) 0);
+                if (is(t, "факториал")) { // «эн факториал» → n!
+                    items.nodes.add(new Ast.Oper("!"));
+                    return i + 1;
+                }
+                if (is(t, "штрих")) return prime(i, items);
+                if (is(t, "производная")) return prefixPrime(i, to, items);
                 String accent = ACCENTS.get(t.payload());
                 if (accent != null) {
                     // «с тремя точками» — три точки, «с точками» и «с двумя точками» — две
@@ -373,7 +382,8 @@ final class Assembler {
 
     // матрица: «матрица (а, бэ; це, дэ)», «определитель (…)», «матрица […]»,
     // «матрица без скобок …» — запятая разделяет клетки строки, точка с
-    // запятой — строки. без скобок клетки идут до конца фразы
+    // запятой — строки. без скобок клетки идут до конца фразы. так же устроены
+    // система (defaultClose == 0, скобка только слева) и совокупность
     private int matrix(int marker, int to, Items items, char defaultOpen, char defaultClose) {
         int i = marker + 1;
         char open = defaultOpen;
@@ -393,7 +403,8 @@ final class Assembler {
             // контейнер, только если в них лежат клетки через запятую, иначе это скобки первой клетки
             boolean container = defaultOpen != '|' || next != '(' || separators(i + 1, closeAt);
             if (container) {
-                if (defaultOpen != '|' || next != '(') {
+                // у системы и совокупности скобку задаёт слово, скобка в тексте — только контейнер клеток
+                if (defaultClose != 0 && (defaultOpen != '|' || next != '(')) {
                     open = next;
                     close = next == '(' ? ')' : next == '[' ? ']' : '}';
                 }
@@ -401,6 +412,11 @@ final class Assembler {
                 i++;
                 braced = true;
             }
+        }
+        if (!braced && defaultClose == 0 && defaultOpen != 0) {
+            // система без скобок идёт до конца фразы или до слова «это» — дальше формула продолжается
+            int stop = scan(i, to, (k, depth) -> depth == 0 && is(words.get(k), "это"));
+            end = stop < 0 ? to : stop;
         }
         List<List<Ast>> rows = new ArrayList<>();
         List<Ast> row = new ArrayList<>();
@@ -413,6 +429,9 @@ final class Assembler {
             } else if (isClose(t)) {
                 depth--;
             } else if (depth == 0 && (is(t, ",") || is(t, ";"))) {
+                // запятая перед «это» в системе без скобок («игрек равно два, это плюс один») —
+                // пустой строки после неё нет. в скобках запятая в конце задаёт пустую клетку
+                if (k == end - 1 && !braced && defaultClose == 0 && ",".equals(t.payload())) continue;
                 row.add(range(from, k));
                 if (is(t, ";")) {
                     rows.add(row);
@@ -470,6 +489,25 @@ final class Assembler {
         Unit u = unit(marker + 1, to, "После «индекс» ожидается число, переменная или (…)");
         items.nodes.add(script(last(items, "Перед «индексом» нет выражения"), u.node(), null));
         return u.next();
+    }
+
+    // производная словом впереди: «производная эф», «производная от (икс плюс игрек)» — штрих ставится следующему выражению
+    private int prefixPrime(int marker, int to, Items items) {
+        int i = marker + 1;
+        if (i < to && words.get(i).tag() == FROM && !"при".equals(words.get(i).payload())) i++; // «производная от …»
+        Items one = new Items();
+        int end = item(one, i, to);
+        items.nodes.add(script(rowOf(one.nodes), null, Ast.primeMarks(1)));
+        return end;
+    }
+
+    // производная штрихом: «эф штрих», «эф двойной штрих», «икс тройной штрих» — относится к последнему элементу
+    private int prime(int marker, Items items) {
+        RuWords.Tagged before = wordBefore(marker);
+        int count = is(before, "двойной") ? 2 : is(before, "тройной") ? 3 : 1;
+        Ast arg = last(items, "Перед «штрихом» нет выражения");
+        items.nodes.add(script(arg, null, Ast.primeMarks(count)));
+        return marker + 1;
     }
 
     // акцент: «икс с чертой», «(икс плюс один) с вектором» — относится к последнему элементу
