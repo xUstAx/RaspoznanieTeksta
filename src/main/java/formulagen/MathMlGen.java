@@ -129,8 +129,11 @@ public final class MathMlGen {
     private static String genMatrix(Ast.Matrix m) {
         StringBuilder sb = new StringBuilder("<mrow>");
         if (m.open() != 0) {
+            // у системы закрывающей скобки нет: close == 0. в записи вместо пустого значения
+            // стоит пробел — пустое close Word превращает в лишний текст «true» после системы
+            String close = m.close() == 0 ? " " : esc(String.valueOf(m.close()));
             sb.append("<mfenced open=\"").append(esc(String.valueOf(m.open())))
-                    .append("\" close=\"").append(esc(String.valueOf(m.close()))).append("\">");
+                    .append("\" close=\"").append(close).append("\">");
         }
         sb.append("<mtable>");
         for (List<Ast> row : m.rows()) {
@@ -205,7 +208,7 @@ public final class MathMlGen {
             linear(cell, sb);
             return sb.toString();
         });
-        return (m.open() == 0 ? "" : "" + m.open()) + body + (m.open() == 0 ? "" : "" + m.close());
+        return (m.open() == 0 ? "" : "" + m.open()) + body + (m.close() == 0 ? "" : "" + m.close());
     }
 
     private static void linearBraced(Ast node, StringBuilder sb) {

@@ -236,4 +236,44 @@ class RuEngineTest {
         assertThrows(FormulaException.class, () -> russian("плюс в квадрате"));
         assertThrows(FormulaException.class, () -> russian("найти"));
     }
+
+    @Test
+    void факториал_словом_и_знаком() {
+        assertSameFormula("n!", "эн факториал");
+        assertSameFormula("(x + 1)!", "(икс плюс один) факториал");
+        assertSameFormula("frac{n!}{k!}", "дробь числитель эн факториал знаменатель ка факториал");
+        assertSameFormula("n!", "n!"); // знак прямо в русском тексте
+        assertHas("эн факториал", "<mi>n</mi><mo>!</mo>");
+    }
+
+    @Test
+    void производная_штрихом() {
+        assertSameFormula("f^{prime} x", "эф штрих от икс");
+        assertSameFormula("f^{prime prime}", "эф двойной штрих");
+        assertSameFormula("x^{prime prime prime} + 1", "икс тройной штрих плюс один");
+        assertSameFormula("(x + y)^{prime}", "производная от (икс плюс игрек)");
+        assertSameFormula("f^{prime}(x)", "f'(x)"); // штрих прямо в русском тексте
+        assertHas("эф штрих", "<msup><mi>f</mi><mo>\u2032</mo></msup>");
+        // штрих после степени относится ко всей степени
+        assertSameFormula("(x^{2})^{prime}", "(икс в квадрате) штрих");
+    }
+
+    @Test
+    void система_уравнений_и_совокупность() {
+        assertSameFormula("cases{x + y = 3; x - y = 1}",
+                "система уравнений (икс плюс игрек равно три; икс минус игрек равно один)");
+        assertSameFormula("bcases{x = 1; y = 2}", "совокупность (икс равно один; игрек равно два)");
+        // без скобок система идёт до слова «это», дальше формула продолжается
+        assertSameFormula("cases{x = 1; y = 2} + 1", "система икс равно один; игрек равно два, это плюс один");
+        // закрывающей скобки нет: в close стоит пробел (пустое значение Word превращает в текст «true»)
+        assertHas("система (икс равно один; игрек равно два)", "<mfenced open=\"{\" close=\" \"><mtable>");
+    }
+
+    @Test
+    void штрих_производной_и_ударение_разные_вещи() {
+        // «штрих» после выражения — производная; значок ударения над буквой — «с ударением»
+        assertSameFormula("x^{prime}", "икс штрих");
+        assertSameFormula("acute{x}", "икс с ударением");
+        assertSameFormula("acute{x}", "икс со штрихом"); // так говорили раньше, тоже понимается
+    }
 }

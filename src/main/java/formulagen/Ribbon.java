@@ -68,7 +68,8 @@ public class Ribbon extends FlowPane {
 
     // рисунок структуры по шаблону — в общей рамке
     private static Icons.Picture picture(Block.Template template, float size) {
-        float at = template.kind() == Block.Kind.MATRIX ? Math.min(size, MATRIX_ICON_SIZE) : size;
+        float at = template.kind() == Block.Kind.MATRIX || template.kind() == Block.Kind.CASES
+                ? Math.min(size, MATRIX_ICON_SIZE) : size;
         return Icons.tex(template.icon(), at).box(ICON_WIDTH, ICON_HEIGHT);
     }
 
@@ -120,10 +121,11 @@ public class Ribbon extends FlowPane {
         return new HBox(grid, more[0]);
     }
 
-    // кнопка одного символа — только рисунок, название в подсказке
+    // кнопка одного символа — только рисунок, название в подсказке. рамка на 2 px уже кнопки:
+    // ещё по пикселю с краёв занимает рамка кнопки
     private Button symbol(Block.Template template) {
         Button button = new Button();
-        button.setGraphic(Icons.tex(template.icon(), 15f).box(SYMBOL_BOX, SYMBOL_BOX).view());
+        button.setGraphic(Icons.tex(template.icon(), 15f).box(SYMBOL_BOX - 2, SYMBOL_BOX - 2).view());
         button.getStyleClass().add("symbol");
         button.setTooltip(new Tooltip(template.label()));
         button.setFocusTraversable(false); // курсор остаётся в поле формулы

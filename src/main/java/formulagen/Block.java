@@ -28,7 +28,11 @@ final class Block {
         BRACKETS("Скобки", 0, "выражение"),
         ACCENT("Акцент", 0, "выражение"),
         FUNCTION("Функция", 2, "", "", "аргумент"),
-        MATRIX("Матрица", -1);
+        MATRIX("Матрица", -1),
+        // производная штрихом: variant — число штрихов (1–3)
+        DERIV("Производная", 0, "выражение"),
+        // система уравнений и совокупность: как матрица, но скобка только слева; каждая строка — слот
+        CASES("Система", -1);
 
         final String title;
         // слот, в который переходит текст поля при добавлении блока (-1 — не берёт текст)
@@ -71,6 +75,9 @@ final class Block {
             new Template("Индекс", "Нижний индекс", "x_{a}", Kind.INDEX, ""),
             new Template("Индекс", "Верхний индекс", "x^{a}", Kind.POWER, ""),
             new Template("Индекс", "Степень и индекс", "x_{a}^{b}", Kind.POWER_INDEX, ""),
+            new Template("Индекс", "Производная (штрих)", "f^{\\prime}(x)", Kind.DERIV, "1"),
+            new Template("Индекс", "Вторая производная", "f^{\\prime\\prime}(x)", Kind.DERIV, "2"),
+            new Template("Индекс", "Третья производная", "f^{\\prime\\prime\\prime}(x)", Kind.DERIV, "3"),
             new Template("Корень", "Квадратный корень", "\\sqrt{x}", Kind.SQRT, ""),
             new Template("Корень", "Корень степени n", "\\sqrt[n]{x}", Kind.ROOT, ""),
             new Template("Интеграл", "Интеграл", "\\int", Kind.INTEGRAL, "\u222B"),
@@ -91,6 +98,12 @@ final class Block {
             new Template("Скобка", "Норма", "\\left\\|x\\right\\|", Kind.BRACKETS, "\u2016\u2016"),
             new Template("Скобка", "Пол", "\\left\\lfloor x\\right\\rfloor", Kind.BRACKETS, "\u230A\u230B"),
             new Template("Скобка", "Потолок", "\\left\\lceil x\\right\\rceil", Kind.BRACKETS, "\u2308\u2309"),
+            new Template("Скобка", "Система уравнений",
+                    "\\left\\{\\begin{array}{l}a = b \\\\ c = d\\end{array}\\right.", Kind.CASES, "cases 2x1"),
+            new Template("Скобка", "Система из трёх уравнений",
+                    "\\left\\{\\begin{array}{l}a = b \\\\ c = d \\\\ e = f\\end{array}\\right.", Kind.CASES, "cases 3x1"),
+            new Template("Скобка", "Совокупность",
+                    "\\left[\\begin{array}{l}a = b \\\\ c = d\\end{array}\\right.", Kind.CASES, "bcases 2x1"),
             new Template("Функция", "Синус", "\\sin\\left(x\\right)", Kind.FUNCTION, "sin"),
             new Template("Функция", "Косинус", "\\cos\\left(x\\right)", Kind.FUNCTION, "cos"),
             new Template("Функция", "Тангенс", "\\tan\\left(x\\right)", Kind.FUNCTION, "tan"),
@@ -105,7 +118,7 @@ final class Block {
             new Template("Диакритические знаки", "Точка", "\\dot{x}", Kind.ACCENT, "dot"),
             new Template("Диакритические знаки", "Две точки", "\\ddot{x}", Kind.ACCENT, "ddot"),
             new Template("Диакритические знаки", "Три точки", "\\dddot{x}", Kind.ACCENT, "dddot"),
-            new Template("Диакритические знаки", "Штрих", "\\acute{a}", Kind.ACCENT, "acute"),
+            new Template("Диакритические знаки", "Ударение", "\\acute{a}", Kind.ACCENT, "acute"),
             new Template("Диакритические знаки", "Гравис", "\\grave{a}", Kind.ACCENT, "grave"),
             new Template("Диакритические знаки", "Галочка", "\\check{a}", Kind.ACCENT, "check"),
             new Template("Диакритические знаки", "Бревис", "\\breve{a}", Kind.ACCENT, "breve"),
@@ -120,6 +133,7 @@ final class Block {
             new Template("Оператор", "Умножить ⋅", "\\cdot", Kind.TEXT, "cdot"),
             new Template("Оператор", "Плюс-минус", "\\pm", Kind.TEXT, "pm"),
             new Template("Оператор", "Минус-плюс", "\\mp", Kind.TEXT, "mp"),
+            new Template("Оператор", "Факториал", "n!", Kind.TEXT, "!"),
             new Template("Матрица", "Матрица 2×2", "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}",
                     Kind.MATRIX, "pmatrix 2x2"),
             new Template("Матрица", "Матрица 3×3", "\\begin{pmatrix}a & b & c \\\\ d & e & f \\\\ g & h & i\\end{pmatrix}",
@@ -218,7 +232,7 @@ final class Block {
     private static final Map<String, String> ACCENT_TITLES = Map.ofEntries(
             Map.entry("bar", "Черта сверху"), Map.entry("vec", "Вектор"), Map.entry("hat", "Шляпка"),
             Map.entry("tilde", "Тильда"), Map.entry("dot", "Точка"), Map.entry("ddot", "Две точки"),
-            Map.entry("dddot", "Три точки"), Map.entry("acute", "Штрих"), Map.entry("grave", "Гравис"),
+            Map.entry("dddot", "Три точки"), Map.entry("acute", "Ударение"), Map.entry("grave", "Гравис"),
             Map.entry("check", "Галочка"), Map.entry("breve", "Бревис"));
 
     // пункт ленты по подписи
@@ -255,13 +269,14 @@ final class Block {
                 case "vmatrix" -> "||";
                 default -> "";
             };
+            case CASES -> "cases".equals(matrixEnv()) ? "{" : "["; // закрывающей нет
             default -> "";
         };
         this.open = brackets.isEmpty() ? 0 : brackets.charAt(0);
         this.close = brackets.length() > 1 ? brackets.charAt(1) : 0;
         int r = 0;
         int c = 0;
-        if (kind == Kind.MATRIX) {
+        if (kind == Kind.MATRIX || kind == Kind.CASES) {
             String[] size = variant.substring(matrixEnv().length()).trim().split("[^0-9]+");
             r = Integer.parseInt(size[0]);
             c = Integer.parseInt(size[1]);
@@ -300,9 +315,10 @@ final class Block {
         return new Block(kind, variant);
     }
 
-    // матрица rows×cols; env — имя в записи (pmatrix, bmatrix, Bmatrix, vmatrix, matrix)
+    // матрица rows×cols; env — имя в записи (pmatrix, bmatrix, Bmatrix, vmatrix, matrix).
+    // cases и bcases — те же клетки, но скобка только слева: система уравнений и совокупность
     static Block matrix(int rows, int cols, String env) {
-        return construct(Kind.MATRIX, env + " " + rows + "x" + cols);
+        return construct(env.endsWith("cases") ? Kind.CASES : Kind.MATRIX, env + " " + rows + "x" + cols);
     }
 
     // имя окружения матрицы в записи: pmatrix, bmatrix … (вид скобок матрицы)
@@ -359,6 +375,12 @@ final class Block {
                 default -> "Функция " + variant.split("\\|")[0];
             };
             case MATRIX -> (open == '|' ? "Определитель" : "Матрица") + " " + rows + "×" + cols;
+            case CASES -> (open == '{' ? "Система" : "Совокупность") + " " + rows + "×" + cols;
+            case DERIV -> switch (variant) {
+                case "2" -> "Вторая производная";
+                case "3" -> "Третья производная";
+                default -> kind.title;
+            };
             default -> kind.title;
         };
     }

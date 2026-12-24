@@ -46,22 +46,22 @@ layer1 (RnnOutputLayer)   64,19      1 235         W:{64,19}, b:{19}
 ====================================================================================
 
 paramLayer0=54784 paramLayer1=1235 total=56019
-эпоха  1: train loss 0.0002 word 1.0000 sent 1.0000 | holdout loss 0.0002 word 1.0000 sent 1.0000 | fit 22.1 s | score() 0.0018
-эпоха  2: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.5 s | score() 0.0004
-эпоха  3: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 21.6 s | score() 0.0001
-эпоха  4: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 22.0 s | score() 0.0000
-эпоха  5: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 30.8 s | score() 0.0000
-эпоха  6: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 21.2 s | score() 0.0000
-эпоха  7: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.2 s | score() 0.0000
-эпоха  8: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 19.6 s | score() 0.0000
-эпоха  9: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 34.7 s | score() 0.0000
-эпоха 10: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 17.9 s | score() 0.0000
-эпоха 11: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 21.2 s | score() 0.0004
-эпоха 12: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.9 s | score() 0.0001
-эпоха 13: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 18.4 s | score() 0.0000
-эпоха 14: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 18.4 s | score() 0.0000
-эпоха 15: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 20.0 s | score() 0.0000
-суммарное время fit: 338.6 с (5.6 мин)
+эпоха  1: train loss 0.0002 word 1.0000 sent 1.0000 | holdout loss 0.0002 word 1.0000 sent 1.0000 | fit 21.0 s | score() 0.0018
+эпоха  2: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 21.7 s | score() 0.0004
+эпоха  3: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 24.6 s | score() 0.0001
+эпоха  4: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 22.3 s | score() 0.0000
+эпоха  5: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 22.2 s | score() 0.0000
+эпоха  6: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.8 s | score() 0.0000
+эпоха  7: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.0 s | score() 0.0000
+эпоха  8: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 22.8 s | score() 0.0000
+эпоха  9: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 22.5 s | score() 0.0000
+эпоха 10: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.2 s | score() 0.0000
+эпоха 11: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.3 s | score() 0.0004
+эпоха 12: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.2 s | score() 0.0001
+эпоха 13: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.5 s | score() 0.0000
+эпоха 14: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 23.3 s | score() 0.0000
+эпоха 15: train loss 0.0000 word 1.0000 sent 1.0000 | holdout loss 0.0000 word 1.0000 sent 1.0000 | fit 22.7 s | score() 0.0000
+суммарное время fit: 343.1 с (5.7 мин)
 
 == МАТРИЦА ОШИБОК НА КОНТРОЛЬНОЙ ВЫБОРКЕ (последняя эпоха), верная роль -> предсказанная ==
 слов в контрольной выборке: 16226, верно: 16226, ошибок: 0
@@ -288,4 +288,4 @@ power (314): минус бэ в степени десять   =>   - b^{10}
    сеть: вычисли:VAR(0.97) интеграл:INT(0.98) от:FROM(1.00) нуля:NUM(1.00) до:TO(1.00) единицы:NUM(0.99) от:FROM(1.00) икс:VAR(1.00)
    словарь (незнакомые пропущены [вычисли]): int_{0}^{1} x
 
-общее время: 506 с
+общее время: 516 с

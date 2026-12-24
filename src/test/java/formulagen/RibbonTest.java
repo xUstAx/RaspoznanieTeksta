@@ -2,6 +2,8 @@ package formulagen;
 
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -32,6 +34,34 @@ class RibbonTest {
         RuEngine engine = new RuEngine();
         engine.setUseNn(false);
         return engine.parse(text);
+    }
+
+    @Test
+    void в_палитре_ещё_значки_не_налезают_друг_на_друга() {
+        Fx.run(() -> {
+            try {
+                var more = Ribbon.class.getDeclaredMethod("moreSymbols");
+                more.setAccessible(true);
+                javafx.stage.Popup popup = (javafx.stage.Popup) more.invoke(new Ribbon());
+                javafx.scene.Parent panel = (javafx.scene.Parent) popup.getContent().get(0);
+                popup.getContent().remove(panel); // панель уже в сцене своего всплывающего окна — отвязываем
+                Fx.fit(panel);
+                List<Node> buttons = Fx.all(panel, n -> n instanceof Button b && b.getStyleClass().contains("symbol"));
+                assertTrue(buttons.size() > 40, "значков в палитре «Ещё»: " + buttons.size());
+                // длинные имена функций шире клетки — рамка раздвигается, а не режет и не налезает
+                assertTrue(buttons.stream().anyMatch(n -> n.getLayoutBounds().getWidth() > 30),
+                        "все значки одинаковой ширины — длинные имена функций обрезаны?");
+                for (int i = 0; i < buttons.size(); i++) {
+                    for (int j = i + 1; j < buttons.size(); j++) {
+                        Bounds a = Fx.at(buttons.get(i));
+                        Bounds b = Fx.at(buttons.get(j));
+                        assertFalse(a.intersects(b), "значки №" + i + " и №" + j + " палитры «Ещё» налезают друг на друга");
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
     }
 
     @Test

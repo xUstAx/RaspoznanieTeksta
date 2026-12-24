@@ -2,6 +2,7 @@ package formulagen;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.layout.VBox;
 import javafx.scene.input.ScrollEvent;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -128,6 +130,79 @@ class WindowLayoutTest {
             assertNotNull(last);
             assertTrue(last.getLayoutY() + last.getLayoutBounds().getHeight() <= narrow.getHeight(), "вторая строка ленты обрезана");
         });
+    }
+
+    @Test
+    void кнопки_масштаба_показывают_минус_и_плюс() {
+        Fx.run(() -> {
+            Main main = new Main(false);
+            Fx.place(main.scene);
+            List<Button> small = Fx.all(main.root, n -> n instanceof Button b && b.getStyleClass().contains("small"))
+                    .stream().map(n -> (Button) n).toList();
+            assertEquals(List.of("−", "+"), small.stream().map(Button::getText).toList());
+            for (Button button : small) {
+                Node text = button.lookup(".text");
+                assertNotNull(text, "у кнопки «" + button.getText() + "» нет своего текста");
+                // знаку должно хватать места внутри кнопки: иначе JavaFX молча обрезает его целиком
+                assertTrue(text.getLayoutBounds().getWidth() <= button.getWidth() - 4,
+                        "знак «" + button.getText() + "» шире кнопки: " + text.getLayoutBounds().getWidth()
+                                + " из " + button.getWidth());
+                assertTrue(text.getLayoutBounds().getHeight() <= button.getHeight() - 4,
+                        "знак «" + button.getText() + "» выше кнопки: " + text.getLayoutBounds().getHeight()
+                                + " из " + button.getHeight());
+            }
+        });
+    }
+
+    @Test
+    void дорожка_ползунка_закрашена_акцентом_до_бегунка() {
+        double zoom = Theme.zoom();
+        try {
+            Fx.run(() -> {
+                Main main = new Main(false);
+                Fx.place(main.scene);
+                main.setZoom(1.0, false);
+                assertTrue(main.trackStyle().contains("-slider-thumb 0%, -slider-thumb 33%, -slider-track 33%, -slider-track 100%"),
+                        main.trackStyle());
+                main.setZoom(2.0, false);
+                assertTrue(main.trackStyle().contains("-slider-thumb 0%, -slider-thumb 100%"), main.trackStyle());
+            });
+        } finally {
+            Fx.run(() -> Theme.setZoom(zoom, true)); // вернуть сохранённый масштаб
+        }
+    }
+
+    @Test
+    void пресеты_с_разным_акцентом_дают_разные_цвета_фокуса_и_ползунка() {
+        Theme.Preset before = Theme.current();
+        try {
+            Fx.run(() -> {
+                Theme.apply(Theme.PRESETS.get(0), false); // «Голубой»
+                String blue = Theme.style();
+                Theme.apply(Theme.PRESETS.get(2), false); // «Оранжевый»
+                String orange = Theme.style();
+                assertFalse(blue.equals(orange), "стили пресетов совпадают");
+                for (String name : List.of("-focus", "-slider-thumb", "-active")) {
+                    assertEquals("#3574f0", lookedUp(blue, name), name + " в «Голубом»");
+                    assertEquals("#e07a1f", lookedUp(orange, name), name + " в «Оранжевом»");
+                }
+                // рамка описания берёт цвет из темы: с курсором — акцент, без — цвет границы
+                Main main = new Main(false);
+                Fx.place(main.scene);
+                assertTrue(main.inputScroll.getStyle().contains("-fx-border-color: -border;"), main.inputScroll.getStyle());
+            });
+        } finally {
+            Fx.run(() -> Theme.apply(before, false));
+        }
+    }
+
+    // значение именованного цвета в строке стиля: « -focus: #3574f0;» → #3574f0
+    private static String lookedUp(String style, String name) {
+        for (String part : style.split(";")) {
+            String p = part.trim().toLowerCase(java.util.Locale.ROOT);
+            if (p.startsWith(name + ": ")) return p.substring(name.length() + 2);
+        }
+        return "";
     }
 
     private static ScrollEvent wheel(Node node, boolean ctrl) {

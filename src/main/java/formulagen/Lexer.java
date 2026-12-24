@@ -51,7 +51,7 @@ final class Lexer {
         for (String kw : new String[]{
                 "frac", "sqrt", "root", "abs", "norm", "floor", "ceil",
                 "bar", "vec", "hat", "tilde", "dot", "ddot", "dddot", "acute", "grave", "check", "breve",
-                "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix"}) {
+                "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "cases", "bcases"}) {
             ALL_KEYWORDS.put(kw, kw);
         }
     }
@@ -132,6 +132,7 @@ final class Lexer {
         m.put("cup", "\u222A");
         m.put("cap", "\u2229");
         m.put("emptyset", "\u2205");
+        m.put("prime", "\u2032");
         return Map.copyOf(m);
     }
 
@@ -177,8 +178,8 @@ final class Lexer {
                 case ']' -> out.add(new Token(Kind.RBRACK, "]", i++));
                 case ',' -> out.add(new Token(Kind.OPER, ",", i++));
                 case ';' -> out.add(new Token(Kind.OPER, ";", i++));
-                case '!' -> throw new FormulaException(
-                        "Одиночный «!» не поддерживается (для «не равно» пишите !=), позиция " + i);
+                case '!' -> out.add(new Token(Kind.OPER, "!", i++));       // факториал: n!
+                case '\'' -> out.add(new Token(Kind.OPER, "\u2032", i++)); // штрих производной: f'
                 default -> {
                     if (Character.isLetter(c)) {
                         // имя: самое длинное ключевое слово либо одиночная буква

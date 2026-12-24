@@ -54,15 +54,33 @@ public sealed interface Ast {
     // большой оператор вместе со своими пределами
     record Limits(BigOp sign, Ast lower, Ast upper) {}
 
-    // вид скобок матрицы → имя окружения в записи (pmatrix, bmatrix, …)
+    // вид скобок матрицы → имя окружения в записи (pmatrix, bmatrix, …). одна
+    // скобка слева и ничего справа (close == 0) — это система уравнений или совокупность
     static String matrixName(char open, char close) {
         return switch (open) {
             case '(' -> "pmatrix";
-            case '[' -> "bmatrix";
-            case '{' -> "Bmatrix";
+            case '[' -> close == 0 ? "bcases" : "bmatrix";
+            case '{' -> close == 0 ? "cases" : "Bmatrix";
             case '|' -> "vmatrix";
             default -> "matrix";
         };
+    }
+
+    // сколько штрихов в верхнем индексе (f′, f″), если там только они; 0 — обычная степень
+    static int primes(Ast sup) {
+        List<Ast> items = items(sup);
+        if (items.isEmpty() || items.size() > 3) return 0;
+        for (Ast item : items) {
+            if (!(item instanceof Oper op && "\u2032".equals(op.unicode()))) return 0;
+        }
+        return items.size();
+    }
+
+    // верхний индекс из n штрихов — производная n-го порядка
+    static Ast primeMarks(int count) {
+        List<Oper> marks = new ArrayList<>();
+        for (int i = 0; i < count; i++) marks.add(new Oper("\u2032"));
+        return count == 1 ? marks.get(0) : new Row(List.copyOf(marks));
     }
 
     // матрица с выровненными строками: короткие строки дополняются пустыми

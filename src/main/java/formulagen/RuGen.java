@@ -37,7 +37,8 @@ public final class RuGen {
 
     // знак → русское слово; чего нет в таблице, пишется самим знаком
     private static final Map<String, String> OPS = Map.of(
-            "+", "плюс", "\u2212", "минус", "=", "равно", "\u22C5", "умножить", "\u221E", "бесконечность");
+            "+", "плюс", "\u2212", "минус", "=", "равно", "\u22C5", "умножить", "\u221E", "бесконечность",
+            "!", "факториал");
 
     // функция → русское название; остальные функции — латинским именем
     private static final Map<String, String> FUNCS = Map.ofEntries(
@@ -50,7 +51,7 @@ public final class RuGen {
             Map.entry("bar", " с чертой"), Map.entry("vec", " с вектором"),
             Map.entry("hat", " с шляпкой"), Map.entry("tilde", " с тильдой"),
             Map.entry("dot", " с точкой"), Map.entry("ddot", " с двумя точками"),
-            Map.entry("dddot", " с тремя точками"), Map.entry("acute", " со штрихом"),
+            Map.entry("dddot", " с тремя точками"), Map.entry("acute", " с ударением"),
             Map.entry("grave", " с грависом"), Map.entry("check", " с галочкой"),
             Map.entry("breve", " с бревисом"));
 
@@ -170,9 +171,11 @@ public final class RuGen {
         StringBuilder sb = new StringBuilder(base(s.base()));
         if (s.sub() != null) sb.append(" с индексом ").append(unit(s.sub()));
         if (s.sup() != null) {
+            int primes = Ast.primes(s.sup()); // производная штрихом: f′, f″
             boolean square = single(s.sup()) instanceof Ast.Num n && "2".equals(n.text());
             boolean cube = single(s.sup()) instanceof Ast.Num n && "3".equals(n.text());
-            sb.append(square ? " в квадрате" : cube ? " в кубе" : " в степени " + unit(s.sup()));
+            sb.append(primes == 1 ? " штрих" : primes == 2 ? " двойной штрих" : primes == 3 ? " тройной штрих"
+                    : square ? " в квадрате" : cube ? " в кубе" : " в степени " + unit(s.sup()));
         }
         return sb.toString();
     }
@@ -180,13 +183,17 @@ public final class RuGen {
     // матрица: «матрица (а, бэ; це, дэ)», «матрица [а, бэ; це, дэ]»,
     // «определитель (а, бэ; це, дэ)» — у определителя черты не пишутся, слово их
     // уже означает; «матрица без скобок а, бэ; це, дэ». запятая разделяет клетки,
-    // точка с запятой — строки
+    // точка с запятой — строки. система уравнений и совокупность — одна скобка
+    // слева, её заменяет слово: «система (а = бэ; це = дэ)», «совокупность (…)»
     private String matrix(Ast.Matrix m) {
-        StringBuilder sb = new StringBuilder(m.open() == '|' ? "определитель" : "матрица");
+        boolean system = m.close() == 0 && m.open() != 0;
+        StringBuilder sb = new StringBuilder(system ? (m.open() == '{' ? "система" : "совокупность")
+                : m.open() == '|' ? "определитель" : "матрица");
         // показывать ли скобки: у определителя и без скобок их нет
-        boolean bars = m.open() != 0 && m.open() != '|';
+        boolean bars = !system && m.open() != 0 && m.open() != '|';
         if (m.open() == 0) sb.append(" без скобок ");
         else if (bars) sb.append(' ').append(m.open());
+        else if (system) sb.append(" (");
         else sb.append(' ');
         for (int r = 0; r < m.rows().size(); r++) {
             if (r > 0) sb.append("; ");
@@ -199,6 +206,7 @@ public final class RuGen {
             }
         }
         if (bars) sb.append(m.close());
+        else if (system) sb.append(')');
         return sb.toString();
     }
 

@@ -139,3 +139,24 @@ idx	file	syntax	linear
 138	formula-138.html	()_{i}	()_{i}
 139	formula-139.html	()^{2}	()^{2}
 140	formula-140.html	()_{i}^{2}	()_{i}^{2}
+141	formula-141.html	n!	n!
+142	formula-142.html	(x+1)!	(x+1)!
+143	formula-143.html	frac{n!}{k!}	(n!)/(k!)
+144	formula-144.html	x^2!	x^{2}!
+145	formula-145.html	a ne b!	a≠b!
+146	formula-146.html	5!	5!
+147	formula-147.html	f'(x)	f^{′}(x)
+148	formula-148.html	f''(x)	f^{′′}(x)
+149	formula-149.html	x^{prime}	x^{′}
+150	formula-150.html	x_1'	x_{1}^{′}
+151	formula-151.html	f(x)'	f(x)^{′}
+152	formula-152.html	sin'(x) + y'''	sin^{′}(x)+y^{′′′}
+153	formula-153.html	x^2'	x^{2}^{′}
+154	formula-154.html	(x^2)'	(x^{2})^{′}
+155	formula-155.html	cases{x + y = 3; x - y = 1}	{x+y=3; x−y=1
+156	formula-156.html	bcases{x = 1; y = 2}	[x=1; y=2
+157	formula-157.html	cases{frac{a}{b} = 1; sqrt{x} = 2}	{(a)/(b)=1; sqrt(x)=2
+158	formula-158.html	A cases{x; y} + 1	A{x; y+1
+159	formula-159.html	frac{cases{x; y}}{2}	({x; y)/(2)
+160	formula-160.html	cases{}	{
+161	formula-161.html	cases{, ; , }	{, ; , 

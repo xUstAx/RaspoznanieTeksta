@@ -49,7 +49,14 @@ class RoundTripTest {
             "pmatrix{a + b; c}", "Bmatrix{x; y}", "A pmatrix{a, b; c, d} + 1", "frac{pmatrix{a, b; c, d}}{2}",
             "vmatrix{norm{x}, floor{y}; ceil{z}, dot{w}}",
             // пустое основание — пустые скобки
-            "()_{i}", "()^{2}", "()_{i}^{2}");
+            "()_{i}", "()^{2}", "()_{i}^{2}",
+            // факториал
+            "n!", "(x+1)!", "frac{n!}{k!}", "x^2!", "a ne b!", "5!",
+            // производная штрихом
+            "f'(x)", "f''(x)", "x^{prime}", "x_1'", "f(x)'", "sin'(x) + y'''", "x^2'", "(x^2)'",
+            // системы уравнений и совокупности
+            "cases{x + y = 3; x - y = 1}", "bcases{x = 1; y = 2}", "cases{frac{a}{b} = 1; sqrt{x} = 2}",
+            "A cases{x; y} + 1", "frac{cases{x; y}}{2}", "cases{}", "cases{, ; , }");
 
     private static Ast.Row ru(String text) {
         RuEngine engine = new RuEngine();

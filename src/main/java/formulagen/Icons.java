@@ -71,14 +71,17 @@ final class Icons {
             return image;
         }
 
-        // рамка width×height с рисунком по центру
+        // рамка width×height с рисунком по центру. рисунок шире рамки (длинное имя
+        // функции в палитре «Ещё») — рамка раздвигается, иначе он налезал на соседей
         StackPane view() {
             ImageView view = new ImageView(image);
-            view.setFitWidth(Math.ceil(image.getWidth() / SHARP));
-            view.setFitHeight(Math.ceil(image.getHeight() / SHARP));
+            double w = Math.ceil(image.getWidth() / SHARP);
+            double h = Math.ceil(image.getHeight() / SHARP);
+            view.setFitWidth(w);
+            view.setFitHeight(h);
             view.setSmooth(true);
             StackPane box = new StackPane(view);
-            box.setPrefSize(width, height);
+            box.setPrefSize(Math.max(width, w), Math.max(height, h));
             box.setMinSize(StackPane.USE_PREF_SIZE, StackPane.USE_PREF_SIZE);
             return box;
         }

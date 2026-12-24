@@ -213,4 +213,16 @@ class MainTest {
                 0, rotation, 0, rotation, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
                 ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null);
     }
+
+    @Test
+    void в_справке_есть_раздел_про_кнопку_обучить_сеть_и_новые_выражения() throws Exception {
+        var field = Main.class.getDeclaredField("HELP");
+        field.setAccessible(true);
+        String help = (String) field.get(null);
+        assertTrue(help.contains("НЕЙРОСЕТЬ И КНОПКА «ОБУЧИТЬ СЕТЬ»"), "в справке нет раздела про обучение сети");
+        for (String what : List.of("«Обучить сеть»", "2 000", "15 раз", "models/nn-tagger.zip", "фоновом потоке",
+                "В рисунок", "факториал", "Производная", "cases{", "система уравнений")) {
+            assertTrue(help.contains(what), "в справке нет слов «" + what + "»");
+        }
+    }
 }

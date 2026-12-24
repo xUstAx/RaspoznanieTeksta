@@ -64,6 +64,8 @@ public class Main {
     final BorderPane root = new BorderPane();
     final Scene scene;
     final TextArea input = new TextArea();
+    // прокрутка описания — её рамка показывает, стоит ли курсор в поле
+    ScrollPane inputScroll; // рамка вокруг описания — цветом темы (видна из проверок)
     final Label status = new Label(" ");
     final ComboBox<String> mode = new ComboBox<>(FXCollections.observableArrayList(
             "Синтаксис", "Русский текст", "Нейросеть (эксперимент)"));
@@ -170,11 +172,19 @@ public class Main {
         panel.setTop(head);
         input.setPrefRowCount(10);
         input.setWrapText(true);
-        ScrollPane scroll = new ScrollPane(input);
-        scroll.setFitToWidth(true); // описание переносится по ширине поля, а не уезжает вбок
-        zoomOnWheel(scroll);
-        panel.setCenter(scroll);
+        inputScroll = new ScrollPane(input);
+        inputScroll.setFitToWidth(true); // описание переносится по ширине поля, а не уезжает вбок
+        // рамка области описания — одна, у области прокрутки: цветом акцента, пока в поле курсор
+        // (как было на Swing; по ней пресеты с разным акцентом видны сразу)
+        input.focusedProperty().addListener((o, was, is) -> frameInput(is));
+        frameInput(input.isFocused());
+        zoomOnWheel(inputScroll);
+        panel.setCenter(inputScroll);
         return panel;
+    }
+
+    private void frameInput(boolean focused) {
+        inputScroll.setStyle("-fx-border-color: " + (focused ? "-focus" : "-border") + ";");
     }
 
     // снизу — шестерёнка и кнопки слева, масштаб справа; под ними строка состояния
@@ -199,7 +209,7 @@ public class Main {
         return bottom;
     }
 
-    // кнопки для Word и Mathcad — как две группы ленты: рисунок и подпись у каждой.
+    // кнопки для Word и Mathcad — группы ленты: Word, «В рисунок» (PNG и буфер) и Mathcad.
     // Перестраивается при смене пресета (рисунки зависят от цветов темы)
     private void buildWordBar() {
         wordBar.getChildren().clear();
@@ -221,17 +231,32 @@ public class Main {
                     ImageExport.copyText(linear);
                     say(GOOD, "Скопировано: " + linear);
                 }));
-        HBox mathcad = new HBox(2,
+        HBox picture = new HBox(2,
                 tile(Icons.picture(), "Сохранить PNG", this::savePng),
                 tile(Icons.copyPicture(), "Копировать рисунок", () -> {
                     ImageExport.copy(currentFormula());
                     say(GOOD, "Рисунок формулы в буфере обмена — вставьте его в Mathcad или Word (Ctrl+V).");
-                }),
+                }));
+        HBox mathcad = new HBox(2,
                 tile(Icons.mathcad(), "В Mathcad", () -> {
                     ImageExport.copy(currentFormula());
                     say(GOOD, "Рисунок формулы в буфере обмена — в Mathcad нажмите Ctrl+V." + ImageExport.openMathcad(stage));
                 }));
-        wordBar.getChildren().addAll(Ribbon.group(word, "Word"), Ribbon.group(mathcad, "Mathcad"));
+        wordBar.getChildren().addAll(Ribbon.group(word, "Word"), Ribbon.group(picture, "В рисунок"),
+                Ribbon.group(mathcad, "Mathcad"));
+    }
+
+    // названия групп над готовой формулой — в порядке слева направо
+    List<String> wordBarGroups() {
+        List<String> names = new ArrayList<>();
+        for (Node group : wordBar.getChildren()) {
+            if (group instanceof HBox box && box.getChildren().size() > 1
+                    && box.getChildren().get(1) instanceof javafx.scene.Group g
+                    && g.getChildren().get(0) instanceof Label label) {
+                names.add(label.getText());
+            }
+        }
+        return names;
     }
 
     // плитка над готовой формулой: подпись поуже (56 px) — иначе шесть кнопек не влезают в левую колонку
@@ -266,8 +291,28 @@ public class Main {
         zoomLabel.setTooltip(new Tooltip("Щелчок — вернуть 100%"));
         zoomLabel.setCursor(javafx.scene.Cursor.HAND);
         zoomLabel.setOnMouseClicked(e -> setZoom(1, true));
+        // дорожку красим сами — она появляется вместе с кожухом ползунка
+        zoomSlider.skinProperty().addListener((o, was, is) -> paintTrack());
+        zoomSlider.valueProperty().addListener((o, was, is) -> paintTrack());
         zoom.getChildren().addAll(out, zoomSlider, in, zoomLabel);
         return zoom;
+    }
+
+    // дорожка ползунка как на Swing: от начала до бегунка — цвет акцента, дальше — серая.
+    // Долю акцента может посчитать только код, поэтому стиль пишется прямо на узел дорожки
+    private void paintTrack() {
+        Node track = zoomSlider.lookup(".track");
+        if (track == null) return;
+        double part = (zoomSlider.getValue() - zoomSlider.getMin()) / (zoomSlider.getMax() - zoomSlider.getMin());
+        long percent = Math.round(part * 100);
+        track.setStyle("-fx-background-color: linear-gradient(to right, -slider-thumb 0%, -slider-thumb " + percent
+                + "%, -slider-track " + percent + "%, -slider-track 100%);");
+    }
+
+    // стиль дорожки ползунка (для проверок: где кончается акцент)
+    String trackStyle() {
+        Node track = zoomSlider.lookup(".track");
+        return track == null ? "" : track.getStyle();
     }
 
     // Ctrl+колесо над формулой, описанием или блоками — масштаб: на шаг колеса 10%
@@ -331,6 +376,8 @@ public class Main {
         ribbon.rebuild();
         blocks.refreshTheme();
         preview.refreshTheme();
+        paintTrack(); // акцент на дорожке — из новой темы
+        frameInput(input.isFocused());
     }
 
     // разделитель встаёт на pixels от края при первой раскладке, дальше его двигает пользователь
@@ -666,18 +713,30 @@ public class Main {
         return words.stream().map(word -> "«" + word + "»").collect(java.util.stream.Collectors.joining(", "));
     }
 
-    // окно справки: те же подсказки что и раньше, только про новые кнопки дописано
+    // окно справки: белый лист с полями, текст занимает всё окно и прокручивается сам
+    // (раньше лежал маленьким кусочком в углу пустой области прокрутки). ширина — по
+    // самой длинной строке, чтоб справа не оставалось пустого поля
     private void showHelp() {
         if (stage == null || !stage.isShowing()) return;
+        Font font = Font.font("Courier New", 13);
         TextArea area = new TextArea(HELP);
         area.setEditable(false);
-        area.setFont(Font.font("Courier New", 13));
+        area.getStyleClass().add("help");
+        area.setStyle(Theme.style()); // чтоб работали цвета полосы прокрутки из app.css
+        area.setFont(font);
+        int longest = HELP.lines().mapToInt(String::length).max().orElse(60);
+        javafx.scene.text.Text probe = new javafx.scene.text.Text("0".repeat(longest));
+        probe.setFont(font);
+        double width = Math.ceil(probe.getLayoutBounds().getWidth()) + 70; // поля и полоса прокрутки
+        double height = 720;
+        Scene page = new Scene(area, width, height);
+        page.getStylesheets().add(css());
         Stage dialog = new Stage();
         dialog.initOwner(stage);
         dialog.setTitle("Справка");
-        dialog.setScene(new Scene(new ScrollPane(area), 720, 680));
-        dialog.setX(stage.getX() + (stage.getWidth() - 720) / 2);
-        dialog.setY(stage.getY() + (stage.getHeight() - 680) / 2);
+        dialog.setScene(page);
+        dialog.setX(stage.getX() + (stage.getWidth() - width) / 2);
+        dialog.setY(stage.getY() + (stage.getHeight() - height) / 2);
         dialog.show();
     }
 
@@ -697,6 +756,11 @@ public class Main {
                   Скобки           (x), [x], abs{x}, norm{x}, floor{x}, ceil{x}
                   Значки над буквой bar, vec, hat, tilde, dot, ddot, acute, breve …
                   Матрица          pmatrix{a, b; c, d}   (запятая — клетки, ; — строки)
+                  Система          cases{x + y = 3; x - y = 1}
+                                   (bcases — совокупность, с квадратной скобкой)
+                  Факториал        n!,  (x + 1)!,  frac{n!}{k!}
+                  Производная      f'(x),  f''(x)  — штрих после выражения; то же
+                                   словами x^{prime}, f^{prime prime}
                   Греческие, функции, символы — по именам (alpha, sin, infty, pm, le …)
                Русский текст — описание словами. Незнакомое слово пропускается,
                и строка статуса предупреждает об этом; режим «Нейросеть»
@@ -706,6 +770,9 @@ public class Main {
                   «корень третьей степени из икс», «икс в квадрате»
                   «предел синус от икс делить на икс при икс стремится к нулю»
                   «матрица (а, бэ; це, дэ)», «определитель (а, бэ; це, дэ)»
+                  «система уравнений (икс плюс игрек равно три; икс минус игрек
+                  равно один)», «совокупность (икс равно один; игрек равно два)»
+                  «эн факториал», «эф штрих от икс», «эф двойной штрих»
                   «норма вектора а», «пол от икс», «икс с двумя точками»
                Буквы и цифры можно писать прямо: «x-2», «корень из 2x», «минус 4ac».
                Запятая или слово «это» заканчивает аргумент конструкции:
@@ -720,12 +787,15 @@ public class Main {
                Новый блок попадает в поле, где стоит курсор, а непустой
                текст этого поля переходит внутрь блока (набрали «икс»,
                добавили «Степень» — икс окажется в основании).
+               Факториал — в группе «Оператор», производная — в «Индекс»,
+               система уравнений — в «Скобка».
 
             3. БЛОКИ СПРАВА — та же формула в виде блоков с местами для
                букв и цифр.
                • буквы и цифры вписываются прямо в поля блоков; у функции
                  отдельные поля — имя, основание и аргумент; клетки матрицы
-                 — такие же поля, в них можно и перетащить блок;
+                 и строки системы — такие же поля, в них можно и перетащить
+                 блок;
                • готовый блок перетаскивается мышью за шапку — внутри
                  формулы или в другое поле (из числителя в знаменатель,
                  под корень, в показатель); интеграл, сумма и предел всегда
@@ -737,26 +807,64 @@ public class Main {
                Пока описание не разбирается, формула остаётся бледной.
 
             КНОПКИ
-               Вставить в Word — формула в буфер обмена; в Word нажмите Ctrl+V
-               Открыть в Word — новый документ с формулой
-               Копировать как текст — линейная запись формулы
-               Сохранить PNG — рисунок формулы в файл (для Mathcad:
-                              Вставка → Рисунок или просто перетащить файл)
-               Копировать рисунок — формула картинкой в буфер; в Mathcad,
-                              Word или презентацию — Ctrl+V
-               В Mathcad — рисунок в буфер и запуск самой программы
-               ⟲ Отменить / ⟳ Вернуть (Ctrl+Z / Ctrl+Y) — откат и возврат
-               правок текста и блоков
-               Очистить — убрать формулу
-               Справка… — это окно
-               Обучить сеть — переобучение нейросети на новых примерах
-               Шестерёнка — оформление окна: светлые и тёмные пресеты
-               с акцентным цветом; выбор запоминается
+               Над готовой формулой три группы:
+                 Word
+                   Вставить в Word — формула в буфер обмена; в Word Ctrl+V
+                   Открыть в Word — новый документ с формулой
+                   Копировать как текст — линейная запись формулы
+                 В рисунок
+                   Сохранить PNG — рисунок формулы в файл (для Mathcad:
+                                  Вставка → Рисунок или перетащить файл)
+                   Копировать рисунок — формула картинкой в буфер; в Mathcad,
+                                      Word или презентацию — Ctrl+V
+                 Mathcad
+                   В Mathcad — рисунок в буфер и запуск самой программы
+               Внизу окна:
+                 ⟲ Отменить / ⟳ Вернуть (Ctrl+Z / Ctrl+Y) — откат и возврат
+                 правок текста и блоков
+                 Очистить — убрать формулу
+                 Справка… — это окно
+                 Обучить сеть — заново обучить нейросеть (об этом ниже)
+                 Шестерёнка — оформление окна: светлые и тёмные пресеты
+                 с акцентным цветом; выбор запоминается
 
             МАСШТАБ
                Ctrl+колесо над формулой, описанием или блоками —
                приблизить и отдалить; то же — ползунок в правом нижнем
-               углу окна (щелчок по процентам возвращает 100%).
+               углу окна и кнопки «−» и «+» рядом с ним (щелчок по
+               процентам возвращает 100%).
+
+            НЕЙРОСЕТЬ И КНОПКА «ОБУЧИТЬ СЕТЬ»
+               Нейросеть помогает разбирать русский текст: она читает
+               фразу и для каждого слова угадывает его роль — число,
+               переменная, функция, «степень», «от», «до» и так далее.
+               Сеть рекуррентная (LSTM, 64 ячейки), библиотека DL4J.
+               Кто что делает в режимах:
+                 «Синтаксис» — сеть не участвует, работают строгие
+                   правила разбора;
+                 «Русский текст» — только словарь; слова, которого в нём
+                   нет, пропускаются, и строка состояния предупреждает;
+                 «Нейросеть (эксперимент)» — знакомые слова по-прежнему
+                   берёт словарь, а роль незнакомых угадывает сеть.
+               Чему учат: программа сама сочиняет 2 000 описаний по
+               шаблонам (дроби, корни, степени, интегралы, суммы и
+               пределы) и 15 раз прогоняет их через сеть, подстраивая
+               веса. Одна эпоха — около 20 секунд, всё обучение минут
+               пять.
+               Кнопка «Обучить сеть» запускает это обучение заново, в
+               фоновом потоке — окно всё это время работает. Примеры
+               каждый раз новые (случайное зерно — текущее время), так
+               что результат чуть отличается от прошлого. Готовая модель
+               сохраняется в файл models/nn-tagger.zip; его можно
+               перенести на другой компьютер вместе с программой.
+               При старте то же обучение запускается само, если файла
+               модели нет или он повреждён; если модель на месте, она
+               просто загружается.
+               Честное предупреждение: на обычной речи, где слова стоят
+               не как в шаблонах, сеть ошибается — роль слова угадывает
+               примерно в двух случаях из трёх, и формула тогда выходит
+               неверная. Словарь надёжнее, сеть остаётся запасным
+               вариантом для незнакомых слов.
             """;
 
     // --- запуск ---

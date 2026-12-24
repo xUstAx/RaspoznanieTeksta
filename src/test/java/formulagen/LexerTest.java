@@ -56,9 +56,14 @@ class LexerTest {
     }
 
     @Test
-    void одиночный_восклицательный_знак_ошибка() {
-        assertThrows(FormulaException.class, () -> Lexer.tokenize("x!"));
-        assertDoesNotThrow(() -> Lexer.tokenize("a!=b"));
+    void факториал_и_штрих_производной_это_знаки() {
+        checkTokens("x!", Lexer.Kind.NAME, Lexer.Kind.OPER);
+        assertEquals("!", Lexer.tokenize("x!").get(1).text());
+        assertEquals("\u2032", Lexer.tokenize("f'(x)").get(1).text(), "штрих производной");
+        assertDoesNotThrow(() -> Parser.parse("f'(x) + x'' + n!"), "штрих и факториал разбираются");
+        // «не равно» по-прежнему один знак
+        checkTokens("a!=b", Lexer.Kind.NAME, Lexer.Kind.OPER, Lexer.Kind.NAME);
+        assertEquals("\u2260", Lexer.tokenize("a!=b").get(1).text());
     }
 
     @Test
